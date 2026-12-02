@@ -19,8 +19,8 @@ if (typeof firebase !== "undefined" && !firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
 }
 
-// Google Apps Script Web App URL for 6-Digit Email OTP
-const GOOGLE_OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzx3-3l1GVtkoBB3TtLkp4pDJZBm4YgihLW18y8y7Vi5fJbU0lpxZSD5Bm8Y21GhZPc/exec";
+// Google Apps Script Web App URL for 6-Digit Email OTP (New Deployment)
+const GOOGLE_OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxPTmVFLmHt3gDOkSfT37CN3H9pXsrHmRObuBy-NcdSehFOVL__rR7g4NIib8__UBnA/exec";
 
 let generatedEmailOtp = null;
 let otpExpiryTime = 0;
@@ -385,28 +385,44 @@ async function sendEmailOtp() {
     }
 
     try {
-        await fetch(GOOGLE_OTP_SCRIPT_URL, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify({
-                email: email,
-                otp: generatedEmailOtp,
-                name: userName
-            })
+        const payload = JSON.stringify({
+            email: email,
+            otp: generatedEmailOtp,
+            name: userName
         });
+
+        try {
+            const res = await fetch(GOOGLE_OTP_SCRIPT_URL, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain" },
+                body: payload
+            });
+            if (res.ok) {
+                const resultJson = await res.json().catch(() => null);
+                if (resultJson && resultJson.status === "error") {
+                    throw new Error(resultJson.message || "Apps Script returned error");
+                }
+            }
+        } catch (corsOrNetErr) {
+            await fetch(GOOGLE_OTP_SCRIPT_URL, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "text/plain" },
+                body: payload
+            });
+        }
 
         if (otpRow) otpRow.style.display = "flex";
         if (statusText) {
             statusText.style.color = "#166534";
-            statusText.innerText = "✓ 6-digit OTP sent to " + email + " (valid for 5 mins).";
+            statusText.innerText = "✓ 6-digit OTP sent to " + email + " (check Spam/Inbox, valid 5 mins).";
         }
         if (sendBtn) sendBtn.innerText = "Resend OTP";
     } catch (error) {
         console.error("OTP send error:", error);
         if (statusText) {
             statusText.style.color = "#dc2626";
-            statusText.innerText = "Could not send OTP. Check your connection and try again.";
+            statusText.innerText = "Could not send OTP: " + error.message;
         }
         if (sendBtn) sendBtn.innerText = "Send OTP";
     } finally {
@@ -531,8 +547,8 @@ function applyUserLogin(role, name, contact) {
     alert(
         `Welcome, ${name}!\n\n` +
         `Logged in as ${roleName}.\n` +
-        (role === "seller" 
-            ? "Your AI Creator Studio, Pricing & Auto-Cataloger are ready." 
+        (role === "seller"
+            ? "Your AI Creator Studio, Pricing & Auto-Cataloger are ready."
             : "Available artisan products and direct maker orders are ready.")
     );
 }
@@ -553,7 +569,6 @@ function updateUIRole() {
     const inventoryEyebrow = document.getElementById("inventoryEyebrow");
     const inventoryTitle = document.getElementById("inventoryTitle");
 
-    // Header Profile Elements
     if (avatar) avatar.innerText = isSeller ? "A" : "B";
     if (userName) userName.innerText = isSeller ? "Artisan" : "Retailer";
     if (roleBadge) {
@@ -561,7 +576,6 @@ function updateUIRole() {
         roleBadge.style.color = isSeller ? "#8b6528" : "#2f6f4e";
     }
 
-    // Role Notification Bar
     if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
     if (notifText) {
         notifText.innerHTML = isSeller
@@ -569,7 +583,6 @@ function updateUIRole() {
             : `Logged in as <strong>${currentUser.name} (Buyer Mode)</strong>. Showing available handmade crafts and direct artisan order options.`;
     }
 
-    // Hero Section Content
     if (heroBadge) {
         heroBadge.innerHTML = isSeller
             ? `<span>✦</span> AI-POWERED BUSINESS MANAGER`
@@ -606,11 +619,9 @@ function updateUIRole() {
             : `<span>🤝</span> Direct<strong>0% Commission</strong>`;
     }
 
-    // Section Titles
     if (inventoryEyebrow) inventoryEyebrow.innerText = isSeller ? "YOUR INVENTORY" : "AUTHENTIC CATALOG";
     if (inventoryTitle) inventoryTitle.innerText = isSeller ? "My Products" : "Available Handmade Crafts";
 
-    // Toggle SELLER-ONLY elements
     document.querySelectorAll(".seller-only").forEach(el => {
         if (isSeller) {
             el.classList.remove("hidden");
@@ -619,7 +630,6 @@ function updateUIRole() {
         }
     });
 
-    // Toggle BUYER-ONLY elements
     document.querySelectorAll(".buyer-only").forEach(el => {
         if (!isSeller) {
             el.classList.remove("hidden");
@@ -628,7 +638,6 @@ function updateUIRole() {
         }
     });
 
-    // If switching to buyer, close all open seller workspaces
     if (!isSeller) {
         hideAllWorkspaces();
     }
