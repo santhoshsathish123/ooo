@@ -933,6 +933,15 @@
                 <div></div>
             </div>
 
+            <button
+                type="button"
+                class="primary-btn full"
+                style="margin-top: 18px;"
+                onclick="publishSellerProduct()"
+            >
+                ✦ Publish Product
+            </button>
+
         </div>
 
     </div>
@@ -1179,14 +1188,14 @@
             <!-- Seller Only: Identity Proof Upload -->
             <div id="sellerAadhaarBlock" class="seller-only" style="margin-top: 14px; text-align: left;">
                 <label for="sellerAadhaarInput" style="display: block; margin-bottom: 6px;">
-                    Seller Identity Proof (Aadhaar Card)
+                    Seller Identity Proof (ID Card)
                 </label>
 
                 <label for="sellerAadhaarInput" id="sellerAadhaarDropzone" style="display: block; border: 1.5px dashed #d49b35; border-radius: 10px; padding: 12px; text-align: center; cursor: pointer; background: #fdfbf7;">
                     <input
                         type="file"
                         id="sellerAadhaarInput"
-                        accept="image/*,application/pdf"
+                        accept="image/*"
                         capture="environment"
                         style="display: none;"
                         onchange="handleSellerAadhaarChange(event)"
@@ -1194,7 +1203,7 @@
                     <div id="sellerAadhaarPrompt">
                         <strong style="display: block; font-size: 13px;">📄 Upload Identity Card Proof</strong>
                         <small style="display: block; font-size: 11px; color: #6b7280; margin-top: 2px;">
-                            JPG, PNG, or PDF · Mask sensitive details before upload
+                            JPG or PNG · Mask sensitive details before upload
                         </small>
                     </div>
                     <div id="sellerAadhaarSelected" style="display: none; font-size: 13px; font-weight: 600; color: #166534;">
