@@ -893,7 +893,17 @@ function detectCraftCategory(nameText) {
     if (lower.includes("bamboo") || lower.includes("cane") || lower.includes("basket") || lower.includes("tray") || lower.includes("மூங்கில்") || lower.includes("பிரம்பு")) {
         return "bamboo";
     }
-    if (lower.includes("saree") || lower.includes("silk") || lower.includes("cotton") || lower.includes("loom") || lower.includes("சேலை") || lower.includes("பருத்தி")) {
+    if (
+        lower.includes("saree") ||
+        lower.includes("silk") ||
+        lower.includes("cotton") ||
+        lower.includes("loom") ||
+        lower.includes("shirt") ||
+        lower.includes("kurta") ||
+        lower.includes("cloth") ||
+        lower.includes("சேலை") ||
+        lower.includes("பருத்தி")
+    ) {
         return "textile";
     }
     if (lower.includes("pot") || lower.includes("terracotta") || lower.includes("clay") || lower.includes("vase") || lower.includes("பானை") || lower.includes("மட்பாண்ட")) {
@@ -902,21 +912,32 @@ function detectCraftCategory(nameText) {
     if (lower.includes("brass") || lower.includes("metal") || lower.includes("diya") || lower.includes("lamp") || lower.includes("பித்தளை")) {
         return "metal";
     }
-    return "bamboo";
+    return "textile";
 }
 
 function renderCustomProductsToBuyerGrid() {
     const grid = document.getElementById("productsGrid");
     if (!grid) return;
 
-    grid.querySelectorAll(".custom-seller-product").forEach(el => el.remove());
+    grid.innerHTML = "";
 
     const isSeller = !currentUser || currentUser.role === "seller";
+
+    if (!customSellerProducts || customSellerProducts.length === 0) {
+        grid.innerHTML = `
+            <p style="grid-column: 1 / -1; text-align: center; padding: 32px; color: #6b7280;">
+                ${isSeller
+                    ? "No products uploaded yet. Add your product details, analyze price, and click Publish Product."
+                    : "No products available yet. Please check back once the seller publishes a product."}
+            </p>
+        `;
+        return;
+    }
 
     customSellerProducts.forEach(prod => {
         const card = document.createElement("div");
         card.className = "product-card custom-seller-product";
-        card.setAttribute("data-category", prod.category || "bamboo");
+        card.setAttribute("data-category", prod.category || "textile");
         card.setAttribute("data-name", prod.name);
 
         const imgStyle = prod.image
@@ -927,7 +948,7 @@ function renderCustomProductsToBuyerGrid() {
         const formattedPrice = "₹" + Number(prod.price || 1250).toLocaleString("en-IN");
 
         card.innerHTML = `
-            <div class="product-image ${prod.category || "basket"}" ${imgStyle}>
+            <div class="product-image ${prod.category || "textile"}" ${imgStyle}>
                 <span>HANDCRAFT</span>
                 <span class="stock-badge buyer-only ${isSeller ? "hidden" : ""}">In Stock: ${prod.stock || 25} pcs</span>
             </div>
