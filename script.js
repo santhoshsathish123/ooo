@@ -27,11 +27,33 @@ let otpExpiryTime = 0;
 let isEmailOtpVerified = false;
 let lastOtpEmail = "";
 
+let verifiedEmailsList = [];
+try {
+    const savedEmails = localStorage.getItem("karigar_verified_emails");
+    if (savedEmails) verifiedEmailsList = JSON.parse(savedEmails);
+} catch (e) {}
+
+function isEmailAlreadyVerified(email) {
+    if (!email) return false;
+    return verifiedEmailsList.includes(email.trim().toLowerCase());
+}
+
+function markEmailAsVerified(email) {
+    if (!email) return;
+    const clean = email.trim().toLowerCase();
+    if (!verifiedEmailsList.includes(clean)) {
+        verifiedEmailsList.push(clean);
+        try {
+            localStorage.setItem("karigar_verified_emails", JSON.stringify(verifiedEmailsList));
+        } catch (e) {}
+    }
+}
+
 // Global User State
 let currentUser = {
     role: "seller", // 'seller' or 'buyer'
     name: "Ramesh Kumar (Artisan)",
-    contact: "+91 98765 43210"
+    contact: ""
 };
 
 let activeCategoryFilter = "all";
@@ -373,7 +395,7 @@ async function sendEmailOtp() {
     generatedEmailOtp = Math.floor(100000 + Math.random() * 900000).toString();
     otpExpiryTime = Date.now() + 5 * 60 * 1000;
     isEmailOtpVerified = false;
-    lastOtpEmail = email;
+    lastOtpEmail = email.toLowerCase();
 
     if (sendBtn) {
         sendBtn.disabled = true;
@@ -433,6 +455,7 @@ async function sendEmailOtp() {
 function verifyEmailOtp() {
     const otpInput = document.getElementById("otpInput");
     const statusText = document.getElementById("otpStatusText");
+    const contactInput = document.getElementById("authUserContact");
     const enteredOtp = otpInput ? otpInput.value.trim() : "";
 
     if (!generatedEmailOtp) {
@@ -451,6 +474,8 @@ function verifyEmailOtp() {
 
     if (enteredOtp === generatedEmailOtp) {
         isEmailOtpVerified = true;
+        const currentEmail = contactInput ? contactInput.value.trim().toLowerCase() : lastOtpEmail;
+        if (currentEmail) markEmailAsVerified(currentEmail);
         if (statusText) {
             statusText.style.color = "#166534";
             statusText.innerText = "✓ Email OTP verified!";
@@ -477,16 +502,36 @@ async function loginWithGoogle() {
         const user = result.user;
 
         const displayName = user.displayName || "KarigarAI User";
-        const email = user.email || "";
+        const email = (user.email || "").trim();
 
         const nameInput = document.getElementById("authUserName");
         const contactInput = document.getElementById("authUserContact");
         if (nameInput) nameInput.value = displayName;
         if (contactInput) contactInput.value = email;
 
-        isEmailOtpVerified = true;
-        applyUserLogin(selectedRoleInModal, displayName, email);
-        closeAuthModal();
+        if (!email) {
+            alert("Google account email not found. Please enter your email address.");
+            return;
+        }
+
+        if (isEmailAlreadyVerified(email)) {
+            isEmailOtpVerified = true;
+            lastOtpEmail = email.toLowerCase();
+            applyUserLogin(selectedRoleInModal, displayName, email);
+            closeAuthModal();
+            return;
+        }
+
+        isEmailOtpVerified = false;
+        const statusText = document.getElementById("otpStatusText");
+        if (statusText) {
+            statusText.style.color = "#8b6528";
+            statusText.innerText = "New Google account detected. Sending 6-digit OTP to " + email + "...";
+        }
+
+        await sendEmailOtp();
+        const otpInput = document.getElementById("otpInput");
+        if (otpInput) otpInput.focus();
     } catch (error) {
         console.error("Google Sign-In Error:", error);
         alert("Google Sign-In failed: " + error.message);
@@ -500,12 +545,13 @@ function quickLogin(role) {
 
     if (role === "seller") {
         nameInput.value = "Ramesh Kumar (Artisan)";
-        contactInput.value = "+91 98765 43210";
+        contactInput.value = "demo.seller@karigarai.in";
     } else {
         nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
-        contactInput.value = "+91 91234 56789";
+        contactInput.value = "demo.buyer@karigarai.in";
     }
 
+    markEmailAsVerified(contactInput.value);
     isEmailOtpVerified = true;
     applyUserLogin(role, nameInput.value, contactInput.value);
     closeAuthModal();
@@ -519,9 +565,15 @@ function handleAuthSubmit(event) {
 
     const name = nameInput ? nameInput.value.trim() : "User";
     const contact = contactInput ? contactInput.value.trim() : "";
+    const normalizedEmail = contact.toLowerCase();
 
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
-        if (!isEmailOtpVerified || contact !== lastOtpEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
+        alert("Please enter a valid email address and verify the 6-digit OTP.");
+        return;
+    }
+
+    if (!isEmailAlreadyVerified(normalizedEmail)) {
+        if (!isEmailOtpVerified || normalizedEmail !== lastOtpEmail) {
             if (generatedEmailOtp && otpInput && otpInput.value.trim() === generatedEmailOtp && Date.now() <= otpExpiryTime) {
                 isEmailOtpVerified = true;
             } else {
@@ -529,6 +581,7 @@ function handleAuthSubmit(event) {
                 return;
             }
         }
+        markEmailAsVerified(normalizedEmail);
     }
 
     applyUserLogin(selectedRoleInModal, name, contact);
