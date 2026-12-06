@@ -636,6 +636,41 @@ function verifyEmailOtp() {
     }
 }
 
+async function handleGoogleAuthUser(user) {
+    if (!user) return;
+    const displayName = user.displayName || "KarigarAI User";
+    const email = (user.email || "").trim();
+
+    const nameInput = document.getElementById("authUserName");
+    const contactInput = document.getElementById("authUserContact");
+    if (nameInput) nameInput.value = displayName;
+    if (contactInput) contactInput.value = email;
+
+    if (!email) {
+        alert("Google account email not found. Please enter your email address.");
+        return;
+    }
+
+    if (isEmailAlreadyVerified(email)) {
+        isEmailOtpVerified = true;
+        lastOtpEmail = email.toLowerCase();
+        applyUserLogin(selectedRoleInModal, displayName, email);
+        closeAuthModal();
+        return;
+    }
+
+    isEmailOtpVerified = false;
+    const statusText = document.getElementById("otpStatusText");
+    if (statusText) {
+        statusText.style.color = "#8b6528";
+        statusText.innerText = "New Google account detected. Sending 6-digit OTP to " + email + "...";
+    }
+
+    await sendEmailOtp();
+    const otpInput = document.getElementById("otpInput");
+    if (otpInput) otpInput.focus();
+}
+
 async function loginWithGoogle() {
     if (typeof firebase === "undefined" || !firebase.apps.length) {
         alert("Firebase SDK not initialized. Please check your internet connection.");
@@ -646,40 +681,17 @@ async function loginWithGoogle() {
 
     try {
         const result = await firebase.auth().signInWithPopup(provider);
-        const user = result.user;
-
-        const displayName = user.displayName || "KarigarAI User";
-        const email = (user.email || "").trim();
-
-        const nameInput = document.getElementById("authUserName");
-        const contactInput = document.getElementById("authUserContact");
-        if (nameInput) nameInput.value = displayName;
-        if (contactInput) contactInput.value = email;
-
-        if (!email) {
-            alert("Google account email not found. Please enter your email address.");
-            return;
-        }
-
-        if (isEmailAlreadyVerified(email)) {
-            isEmailOtpVerified = true;
-            lastOtpEmail = email.toLowerCase();
-            applyUserLogin(selectedRoleInModal, displayName, email);
-            closeAuthModal();
-            return;
-        }
-
-        isEmailOtpVerified = false;
-        const statusText = document.getElementById("otpStatusText");
-        if (statusText) {
-            statusText.style.color = "#8b6528";
-            statusText.innerText = "New Google account detected. Sending 6-digit OTP to " + email + "...";
-        }
-
-        await sendEmailOtp();
-        const otpInput = document.getElementById("otpInput");
-        if (otpInput) otpInput.focus();
+        await handleGoogleAuthUser(result.user);
     } catch (error) {
+        if (
+            error &&
+            (error.code === "auth/popup-blocked" ||
+                error.code === "auth/operation-not-supported-in-this-environment" ||
+                error.code === "auth/popup-closed-by-user")
+        ) {
+            await firebase.auth().signInWithRedirect(provider);
+            return;
+        }
         console.error("Google Sign-In Error:", error);
         alert("Google Sign-In failed: " + error.message);
     }
@@ -1652,7 +1664,18 @@ if (languageSelectElem) {
 
 /* ================= INITIALIZATION & EVENT LISTENERS ================= */
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+    if (typeof firebase !== "undefined" && firebase.apps.length) {
+        try {
+            const redirectResult = await firebase.auth().getRedirectResult();
+            if (redirectResult && redirectResult.user) {
+                openAuthModal();
+                await handleGoogleAuthUser(redirectResult.user);
+            }
+        } catch (err) {
+            console.warn("Redirect auth check:", err);
+        }
+    }
     updateUIRole();
 });
 
