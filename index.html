@@ -1151,9 +1151,9 @@
             <label id="authNameLabel">Your Name / Business Name</label>
             <input type="text" id="authUserName" value="Ramesh Kumar (Artisan)" required>
 
-            <label id="authContactLabel">Mobile Number / Email</label>
+            <label id="authContactLabel">Email Address (for 6-Digit OTP)</label>
             <div style="display: flex; gap: 8px; align-items: stretch;">
-                <input type="text" id="authUserContact" placeholder="name@example.com" required style="flex: 1; margin: 0;">
+                <input type="email" id="authUserContact" placeholder="name@example.com" required style="flex: 1; margin: 0;">
                 <button type="button" id="sendOtpBtn" onclick="sendEmailOtp()" style="padding: 0 14px; border-radius: 10px; border: 1px solid #d49b35; background: #fef7e8; color: #7c4a03; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">
                     Send OTP
                 </button>
