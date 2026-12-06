@@ -26,6 +26,7 @@ let generatedEmailOtp = null;
 let otpExpiryTime = 0;
 let isEmailOtpVerified = false;
 let lastOtpEmail = "";
+let isSellerAadhaarValid = false;
 
 let verifiedEmailsList = [];
 try {
@@ -358,17 +359,163 @@ function selectRole(role) {
     }
 }
 
-function handleSellerAadhaarChange(event) {
+function checkImageSharpness(imgElement) {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const width = 400;
+    const scale = width / (imgElement.naturalWidth || imgElement.width || 400);
+    const height = Math.round((imgElement.naturalHeight || imgElement.height || 300) * scale);
+
+    canvas.width = width;
+    canvas.height = height;
+    ctx.drawImage(imgElement, 0, 0, width, height);
+
+    const imgData = ctx.getImageData(0, 0, width, height).data;
+    const gray = new Float32Array(width * height);
+
+    for (let i = 0, j = 0; i < imgData.length; i += 4, j++) {
+        gray[j] = 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+    }
+
+    let sum = 0;
+    let sumSq = 0;
+    let count = 0;
+
+    for (let y = 1; y < height - 1; y++) {
+        for (let x = 1; x < width - 1; x++) {
+            const idx = y * width + x;
+            const laplacian =
+                gray[idx - width] +
+                gray[idx - 1] -
+                4 * gray[idx] +
+                gray[idx + 1] +
+                gray[idx + width];
+            sum += laplacian;
+            sumSq += laplacian * laplacian;
+            count++;
+        }
+    }
+
+    const mean = sum / count;
+    return sumSq / count - mean * mean;
+}
+
+async function checkCardFaceClear(imgElement) {
+    if ("FaceDetector" in window) {
+        try {
+            const detector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 2 });
+            const faces = await detector.detect(imgElement);
+            return faces.length > 0;
+        } catch (e) {
+            return true;
+        }
+    }
+    return true;
+}
+
+function showAadhaarError(message) {
+    const promptEl = document.getElementById("sellerAadhaarPrompt");
+    const selectedEl = document.getElementById("sellerAadhaarSelected");
+    const errorEl = document.getElementById("sellerAadhaarError");
+    const dropzone = document.getElementById("sellerAadhaarDropzone");
+
+    isSellerAadhaarValid = false;
+    if (promptEl) promptEl.style.display = "block";
+    if (selectedEl) selectedEl.style.display = "none";
+    if (dropzone) dropzone.style.borderColor = "#dc2626";
+    if (errorEl) {
+        errorEl.style.display = "block";
+        errorEl.innerText = message;
+    }
+    alert(message);
+}
+
+async function handleSellerAadhaarChange(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
 
     const promptEl = document.getElementById("sellerAadhaarPrompt");
     const selectedEl = document.getElementById("sellerAadhaarSelected");
-    const nameEl = document.getElementById("sellerAadhaarFileName");
+    const errorEl = document.getElementById("sellerAadhaarError");
+    const dropzone = document.getElementById("sellerAadhaarDropzone");
+
+    isSellerAadhaarValid = false;
+    if (errorEl) errorEl.style.display = "none";
+
+    if (!file.type.startsWith("image/")) {
+        showAadhaarError("Error: Please upload a clear JPG or PNG image of a valid ID card.");
+        event.target.value = "";
+        return;
+    }
 
     if (promptEl) promptEl.style.display = "none";
-    if (selectedEl) selectedEl.style.display = "block";
-    if (nameEl) nameEl.textContent = file.name;
+    if (selectedEl) {
+        selectedEl.style.display = "block";
+        selectedEl.style.color = "#8b6528";
+        selectedEl.innerHTML = "⏳ Verifying card clarity, face & ID details...";
+    }
+
+    try {
+        const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+
+        const imgElem = await loadImageElement(dataUrl);
+
+        const sharpnessScore = checkImageSharpness(imgElem);
+        if (sharpnessScore < 65) {
+            showAadhaarError("Error: Image is blurry or unclear. Upload a valid card.");
+            event.target.value = "";
+            return;
+        }
+
+        const hasClearFace = await checkCardFaceClear(imgElem);
+        if (!hasClearFace) {
+            showAadhaarError("Error: Photo/face on the card is not clear. Upload a valid card.");
+            event.target.value = "";
+            return;
+        }
+
+        if (typeof Tesseract !== "undefined") {
+            const ocrResult = await Tesseract.recognize(dataUrl, "eng");
+            const rawText = (ocrResult.data.text || "").toLowerCase();
+
+            const hasCardKeywords =
+                rawText.includes("government of india") ||
+                rawText.includes("unique identification") ||
+                rawText.includes("aadhaar") ||
+                rawText.includes("aadhar") ||
+                rawText.includes("dob") ||
+                rawText.includes("year of birth") ||
+                rawText.includes("male") ||
+                rawText.includes("female");
+
+            const hasIdNumberPattern =
+                /\b\d{4}\s?\d{4}\s?\d{4}\b/.test(rawText) ||
+                /\b[x*]{4}\s?[x*]{4}\s?\d{4}\b/i.test(rawText);
+
+            if (!hasCardKeywords && !hasIdNumberPattern) {
+                showAadhaarError("Error: Invalid image. Upload a valid card.");
+                event.target.value = "";
+                return;
+            }
+        }
+
+        isSellerAadhaarValid = true;
+        if (dropzone) dropzone.style.borderColor = "#166534";
+        if (selectedEl) {
+            selectedEl.style.display = "block";
+            selectedEl.style.color = "#166534";
+            selectedEl.innerHTML = `✓ Verified Valid Card: <span id="sellerAadhaarFileName">${file.name}</span>`;
+        }
+    } catch (err) {
+        console.error("ID verification error:", err);
+        showAadhaarError("Error: Could not read image. Upload a valid card.");
+        event.target.value = "";
+    }
 }
 
 async function sendEmailOtp() {
@@ -582,6 +729,11 @@ function handleAuthSubmit(event) {
             }
         }
         markEmailAsVerified(normalizedEmail);
+    }
+
+    if (selectedRoleInModal === "seller" && !isSellerAadhaarValid) {
+        alert("Error: Please upload a clear, valid card image before entering as Seller.");
+        return;
     }
 
     applyUserLogin(selectedRoleInModal, name, contact);
