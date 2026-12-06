@@ -53,6 +53,7 @@ function markEmailAsVerified(email) {
 // Global User State (null until user logs in)
 let currentUser = null;
 
+let customSellerProducts = [];
 let activeCategoryFilter = "all";
 let originalPreviewSrc = null;
 let currentProcessedImage = null;
@@ -287,6 +288,8 @@ try {
     if (savedTa) Object.assign(i18nCache.ta, JSON.parse(savedTa));
     const savedUser = localStorage.getItem("karigar_user");
     if (savedUser) currentUser = JSON.parse(savedUser);
+    const savedProds = localStorage.getItem("karigar_custom_products");
+    if (savedProds) customSellerProducts = JSON.parse(savedProds);
 } catch (e) {
     console.warn("localStorage init error:", e);
 }
@@ -863,6 +866,8 @@ function updateUIRole() {
     if (!isSeller) {
         hideAllWorkspaces();
     }
+
+    renderCustomProductsToBuyerGrid();
 }
 
 function handleHeroAction() {
@@ -882,6 +887,102 @@ function handleHeroAction() {
 
 
 /* ================= BUYER SOURCING & ORDERING ================= */
+
+function detectCraftCategory(nameText) {
+    const lower = (nameText || "").toLowerCase();
+    if (lower.includes("bamboo") || lower.includes("cane") || lower.includes("basket") || lower.includes("tray") || lower.includes("மூங்கில்") || lower.includes("பிரம்பு")) {
+        return "bamboo";
+    }
+    if (lower.includes("saree") || lower.includes("silk") || lower.includes("cotton") || lower.includes("loom") || lower.includes("சேலை") || lower.includes("பருத்தி")) {
+        return "textile";
+    }
+    if (lower.includes("pot") || lower.includes("terracotta") || lower.includes("clay") || lower.includes("vase") || lower.includes("பானை") || lower.includes("மட்பாண்ட")) {
+        return "pottery";
+    }
+    if (lower.includes("brass") || lower.includes("metal") || lower.includes("diya") || lower.includes("lamp") || lower.includes("பித்தளை")) {
+        return "metal";
+    }
+    return "bamboo";
+}
+
+function renderCustomProductsToBuyerGrid() {
+    const grid = document.getElementById("productsGrid");
+    if (!grid) return;
+
+    grid.querySelectorAll(".custom-seller-product").forEach(el => el.remove());
+
+    const isSeller = !currentUser || currentUser.role === "seller";
+
+    customSellerProducts.forEach(prod => {
+        const card = document.createElement("div");
+        card.className = "product-card custom-seller-product";
+        card.setAttribute("data-category", prod.category || "bamboo");
+        card.setAttribute("data-name", prod.name);
+
+        const imgStyle = prod.image
+            ? `style="background-image: url('${prod.image}'); background-size: cover; background-position: center;"`
+            : "";
+
+        const safeName = String(prod.name || "Craft Item").replace(/'/g, "\\'");
+        const formattedPrice = "₹" + Number(prod.price || 1250).toLocaleString("en-IN");
+
+        card.innerHTML = `
+            <div class="product-image ${prod.category || "basket"}" ${imgStyle}>
+                <span>HANDCRAFT</span>
+                <span class="stock-badge buyer-only ${isSeller ? "hidden" : ""}">In Stock: ${prod.stock || 25} pcs</span>
+            </div>
+            <div class="product-info">
+                <h3>${prod.name}</h3>
+                <p>${prod.subtitle || "Handcrafted · Verified Artisan"}</p>
+                <div class="product-bottom">
+                    <strong>${formattedPrice}</strong>
+                    <span class="status seller-only ${!isSeller ? "hidden" : ""}">● Listed</span>
+                    <button class="buy-btn buyer-only ${isSeller ? "hidden" : ""}" onclick="orderProduct('${safeName}', '${formattedPrice}')">
+                        Order Now 🛍
+                    </button>
+                </div>
+            </div>
+        `;
+
+        grid.appendChild(card);
+    });
+
+    filterBuyerProducts();
+}
+
+function publishSellerProduct() {
+    const nameElem = document.getElementById("productName");
+    const descElem = document.getElementById("productDescription");
+    const priceElem = document.getElementById("recommendedPrice");
+
+    const rawName = (nameElem && nameElem.value.trim()) || "Handcrafted Artisan Craft";
+    const rawDesc = (descElem && descElem.value.trim()) || "Handmade · Eco-friendly · Artisan Made";
+    const priceText = (priceElem && priceElem.innerText) || "₹1,250";
+    const numericPrice = Number(priceText.replace(/[^\d]/g, "")) || 1250;
+    const category = detectCraftCategory(rawName + " " + rawDesc);
+
+    const newProduct = {
+        id: "prod_" + Date.now(),
+        name: rawName,
+        subtitle: rawDesc.slice(0, 65),
+        price: numericPrice,
+        category: category,
+        stock: 25,
+        image: currentProcessedImage || null
+    };
+
+    customSellerProducts.unshift(newProduct);
+    try {
+        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+    } catch (e) {}
+
+    renderCustomProductsToBuyerGrid();
+
+    alert(
+        `🎉 Product Published Successfully!\n\n` +
+        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")}) is now live for Buyers in Available Handmade Crafts.`
+    );
+}
 
 function setCategoryFilter(category, buttonElement) {
     activeCategoryFilter = category;
@@ -1686,6 +1787,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
     updateUIRole();
+    renderCustomProductsToBuyerGrid();
 });
 
 // Close modals when clicking outside
@@ -1700,14 +1802,9 @@ window.addEventListener("click", function(event) {
 document.addEventListener(
     "click",
     function(event) {
-        if (
-            event.target.innerText ===
-            "Publish Product"
-        ) {
-            alert(
-                "🎉 Product Published Successfully!\n\n" +
-                "Your product is now ready to be discovered by potential buyers."
-            );
+        const targetBtn = event.target.closest("button");
+        if (targetBtn && targetBtn.innerText.trim() === "Publish Product") {
+            publishSellerProduct();
         }
     }
 );
