@@ -1788,6 +1788,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     updateUIRole();
     renderCustomProductsToBuyerGrid();
+    ensurePublishProductButtonInPricing();
 });
 
 // Close modals when clicking outside
@@ -1808,3 +1809,25 @@ document.addEventListener(
         }
     }
 );
+
+function ensurePublishProductButtonInPricing() {
+    const priceResult = document.querySelector("#pricing .price-result");
+    if (!priceResult) return;
+    if (document.getElementById("dynamicPublishProductBtn")) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "dynamicPublishProductBtn";
+    btn.className = "primary-btn full";
+    btn.style.marginTop = "18px";
+    btn.innerText = "✦ Publish Product";
+    btn.onclick = publishSellerProduct;
+
+    priceResult.appendChild(btn);
+}
+
+const originalCalculatePriceFn = calculatePrice;
+calculatePrice = function() {
+    originalCalculatePriceFn();
+    ensurePublishProductButtonInPricing();
+};
