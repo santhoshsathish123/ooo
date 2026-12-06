@@ -50,12 +50,8 @@ function markEmailAsVerified(email) {
     }
 }
 
-// Global User State
-let currentUser = {
-    role: "seller", // 'seller' or 'buyer'
-    name: "Ramesh Kumar (Artisan)",
-    contact: ""
-};
+// Global User State (null until user logs in)
+let currentUser = null;
 
 let activeCategoryFilter = "all";
 let originalPreviewSrc = null;
@@ -322,12 +318,16 @@ function openAuthModal() {
     const modal = document.getElementById("authModal");
     if (modal) {
         modal.classList.remove("hidden");
-        selectRole(currentUser.role || "seller");
+        selectRole((currentUser && currentUser.role) || "seller");
         resetOtpState("");
     }
 }
 
 function closeAuthModal() {
+    if (!currentUser) {
+        alert("Please select your role and log in to continue.");
+        return;
+    }
     const modal = document.getElementById("authModal");
     if (modal) modal.classList.add("hidden");
 }
@@ -771,6 +771,11 @@ function applyUserLogin(role, name, contact) {
 }
 
 function updateUIRole() {
+    if (!currentUser) {
+        openAuthModal();
+        return;
+    }
+
     const isSeller = currentUser.role === "seller";
     const avatar = document.getElementById("headerAvatar");
     const userName = document.getElementById("headerUserName");
@@ -861,6 +866,10 @@ function updateUIRole() {
 }
 
 function handleHeroAction() {
+    if (!currentUser) {
+        openAuthModal();
+        return;
+    }
     if (currentUser.role === "seller") {
         openStudio();
     } else {
@@ -964,7 +973,7 @@ function hideAllWorkspaces() {
 }
 
 function openWorkspace(id) {
-    if (currentUser.role !== "seller") {
+    if (!currentUser || currentUser.role !== "seller") {
         alert("Please switch to Seller Mode to use AI creator tools.");
         openAuthModal();
         return;
