@@ -1837,7 +1837,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     updateUIRole();
     renderCustomProductsToBuyerGrid();
-    ensurePublishProductButtonInPricing();
 });
 
 // Close modals when clicking outside
@@ -1858,49 +1857,3 @@ document.addEventListener(
         }
     }
 );
-
-function ensurePublishProductButtonInPricing() {
-    const costForm = document.querySelector("#pricing .cost-form");
-    if (costForm && !document.getElementById("sellerStockInput")) {
-        const analyzeBtn = costForm.querySelector("button");
-        const stockLabel = document.createElement("label");
-        stockLabel.innerText = "Available Stock (Pieces)";
-
-        const stockInput = document.createElement("input");
-        stockInput.type = "number";
-        stockInput.id = "sellerStockInput";
-        stockInput.value = "10";
-        stockInput.min = "0";
-
-        costForm.insertBefore(stockLabel, analyzeBtn);
-        costForm.insertBefore(stockInput, analyzeBtn);
-    }
-
-    const priceResult = document.querySelector("#pricing .price-result");
-    if (!priceResult) return;
-
-    const publishButtons = Array.from(priceResult.querySelectorAll("button")).filter(
-        btn => btn.innerText.includes("Publish Product")
-    );
-
-    if (publishButtons.length > 0) {
-        publishButtons.slice(1).forEach(extraBtn => extraBtn.remove());
-        return;
-    }
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.id = "dynamicPublishProductBtn";
-    btn.className = "primary-btn full";
-    btn.style.marginTop = "18px";
-    btn.innerText = "✦ Publish Product";
-    btn.onclick = publishSellerProduct;
-
-    priceResult.appendChild(btn);
-}
-
-const originalCalculatePriceFn = calculatePrice;
-calculatePrice = function() {
-    originalCalculatePriceFn();
-    ensurePublishProductButtonInPricing();
-};
