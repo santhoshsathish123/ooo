@@ -925,6 +925,7 @@ function deleteCustomProduct(productId) {
 
 function renderCustomProductsToBuyerGrid() {
     const grid = document.getElementById("productsGrid");
+    const noResultsBox = document.getElementById("noSearchResultsBox");
     if (!grid) return;
 
     grid.innerHTML = "";
@@ -932,6 +933,10 @@ function renderCustomProductsToBuyerGrid() {
     const isSeller = !currentUser || currentUser.role === "seller";
 
     if (!customSellerProducts || customSellerProducts.length === 0) {
+        if (noResultsBox) {
+            noResultsBox.classList.add("hidden");
+            noResultsBox.style.display = "none";
+        }
         grid.innerHTML = `
             <p style="grid-column: 1 / -1; text-align: center; padding: 32px; color: #6b7280;">
                 ${isSeller
@@ -1029,15 +1034,13 @@ function setCategoryFilter(category, buttonElement) {
 
 function filterBuyerProducts() {
     const grid = document.getElementById("productsGrid");
+    const noResultsBox = document.getElementById("noSearchResultsBox");
     if (!grid) return;
 
     const searchInput = document.getElementById("buyerSearchInput");
     const rawSearch = (searchInput?.value || "").trim();
     const searchVal = rawSearch.toLowerCase();
     const cards = Array.from(grid.querySelectorAll(".product-card"));
-
-    const existingEmptyMsg = document.getElementById("noSearchResultsMessage");
-    if (existingEmptyMsg) existingEmptyMsg.remove();
 
     let visibleCount = 0;
 
@@ -1053,23 +1056,24 @@ function filterBuyerProducts() {
         const matchesSearch = !searchVal || combinedText.includes(searchVal);
 
         if (matchesCategory && matchesSearch) {
-            card.style.display = "flex";
-            card.classList.remove("search-hidden");
+            card.style.setProperty("display", "flex", "important");
             visibleCount++;
         } else {
-            card.style.display = "none";
-            card.classList.add("search-hidden");
+            card.style.setProperty("display", "none", "important");
         }
     });
 
-    if (visibleCount === 0) {
-        const emptyMsg = document.createElement("p");
-        emptyMsg.id = "noSearchResultsMessage";
-        emptyMsg.style.cssText = "grid-column: 1 / -1; text-align: center; padding: 36px 16px; color: #6b7280; font-size: 16px; font-weight: 600;";
-        emptyMsg.innerText = rawSearch
-            ? `No results found for "${rawSearch}".`
-            : "No results found.";
-        grid.appendChild(emptyMsg);
+    if (noResultsBox) {
+        if (visibleCount === 0) {
+            noResultsBox.innerText = rawSearch
+                ? `No results found for "${rawSearch}"`
+                : "No results found";
+            noResultsBox.classList.remove("hidden");
+            noResultsBox.style.display = "block";
+        } else {
+            noResultsBox.classList.add("hidden");
+            noResultsBox.style.display = "none";
+        }
     }
 }
 
