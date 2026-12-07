@@ -1879,10 +1879,14 @@ function ensurePublishProductButtonInPricing() {
     const priceResult = document.querySelector("#pricing .price-result");
     if (!priceResult) return;
 
-    const existingPublishBtn = Array.from(priceResult.querySelectorAll("button")).find(
+    const publishButtons = Array.from(priceResult.querySelectorAll("button")).filter(
         btn => btn.innerText.includes("Publish Product")
     );
-    if (existingPublishBtn) return;
+
+    if (publishButtons.length > 0) {
+        publishButtons.slice(1).forEach(extraBtn => extraBtn.remove());
+        return;
+    }
 
     const btn = document.createElement("button");
     btn.type = "button";
