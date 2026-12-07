@@ -54,6 +54,8 @@ function markEmailAsVerified(email) {
 let currentUser = null;
 
 let customSellerProducts = [];
+let bulkOrdersList = [];
+let sellerBulkSettings = { moq: 20, leadDays: 7 };
 let activeCategoryFilter = "all";
 let originalPreviewSrc = null;
 let currentProcessedImage = null;
@@ -97,6 +99,7 @@ const UI_DICTIONARY = {
         "Dynamic Pricing": "गतिशील मूल्य निर्धारण",
         "Get an AI-powered competitive price based on costs and market trends.": "लागत और बाजार के रुझान के आधार पर AI-संचालित प्रतिस्पर्धी मूल्य प्राप्त करें।",
         "Market · Cost · Demand": "बाजार · लागत · मांग",
+        "Bulk Orders": "थोक ऑर्डर",
         "Market Link": "मार्केट लिंक",
         "Connect your products with buyers, retailers and larger markets.": "अपने उत्पादों को खरीदारों, खुदरा विक्रेताओं और बड़े बाजारों से जोड़ें।",
         "B2B · Buyers · Government": "B2B · खरीदार · सरकार",
@@ -105,68 +108,12 @@ const UI_DICTIONARY = {
         "AUTHENTIC CATALOG": "प्रामाणिक कैटलॉग",
         "Available Handmade Crafts": "उपलब्ध हस्तनिर्मित शिल्प",
         "View All →": "सभी देखें →",
-        "Traditional Bamboo Basket": "पारंपरिक बांस की टोकरी",
-        "Handcrafted · Eco-friendly": "हस्तनिर्मित · पर्यावरण-अनुकूल",
-        "Handwoven Cotton Saree": "हथकरघा सूती साड़ी",
-        "Traditional · Handwoven": "पारंपरिक · हथकरघा",
-        "Terracotta Pot": "टेराकोटा मिट्टी का बर्तन",
-        "Handmade · Traditional": "हस्तनिर्मित · पारंपरिक",
-        "Handcrafted Brass Diya Lamp": "हस्तनिर्मित पीतल का दीया",
-        "Jaipur Blue Pottery Vase": "जयपुर ब्लू पॉटरी फूलदान",
-        "Cane Handcrafted Fruit Tray": "बेंत की हस्तनिर्मित फ्रूट ट्रे",
         "Order Now 🛍": "अभी ऑर्डर करें 🛍",
         "All Crafts": "सभी शिल्प",
         "STEP 01": "चरण 01",
-        "Make your product photo ready for online selling.": "अपनी उत्पाद फ़ोटो को ऑनलाइन बिक्री के लिए तैयार करें।",
-        "Upload Product Photo": "उत्पाद फ़ोटो अपलोड करें",
-        "Take a photo or choose one from your device": "एक फ़ोटो लें या अपने डिवाइस से चुनें",
-        "Choose Photo": "फ़ोटो चुनें",
-        "AI Enhancement": "AI संवर्धन",
-        "Background Removal": "पृष्ठभूमि हटाना",
-        "Remove unwanted surroundings": "अवांछित परिवेश हटाएं",
-        "Lighting Correction": "प्रकाश सुधार",
-        "Improve brightness and clarity": "चमक और स्पष्टता में सुधार करें",
-        "E-commerce Format": "ई-कॉमर्स प्रारूप",
-        "Optimize image dimensions": "छवि आयामों को अनुकूलित करें",
-        "Enhance with AI": "AI के साथ संवर्धित करें",
         "STEP 02": "चरण 02",
-        "Multilingual Auto-Cataloger": "बहुभाषी ऑटो-कैटलॉगर",
-        "Tell us about your product. AI will create the listing.": "हमें अपने उत्पाद के बारे में बताएं। AI लिस्टिंग तैयार करेगा।",
-        "Product Name": "उत्पाद का नाम",
-        "Describe your product": "अपने उत्पाद का वर्णन करें",
-        "Input Language": "इनपुट भाषा",
-        "Generate AI Catalog": "AI कैटलॉग बनाएं",
-        "AI GENERATED": "AI द्वारा जनरेट",
-        "ENGLISH": "अंग्रेज़ी",
-        "हिन्दी": "हिन्दी",
-        "SEO KEYWORDS": "SEO कीवर्ड",
         "STEP 03": "चरण 03",
-        "Dynamic Pricing Assistant": "गतिशील मूल्य सहायक",
-        "Get a competitive price recommendation.": "प्रतिस्पर्धी मूल्य अनुशंसा प्राप्त करें।",
-        "Raw Material Cost": "कच्चे माल की लागत",
-        "Crafting / Labour Cost": "शिल्प / श्रम लागत",
-        "Other Costs": "अन्य लागत",
-        "Analyze Market Price": "बाजार मूल्य का विश्लेषण करें",
-        "AI RECOMMENDED PRICE": "AI अनुशंसित मूल्य",
-        "Based on estimated market demand, production costs and competitive pricing.": "अनुमानित बाजार मांग, उत्पादन लागत और प्रतिस्पर्धी मूल्य निर्धारण पर आधारित।",
-        "AI Confidence": "AI विश्वसनीयता",
-        "STEP 04": "चरण 04",
-        "Market Linkage": "बाजार जुड़ाव",
-        "Discover potential markets for your products.": "अपने उत्पादों के लिए संभावित बाजारों की खोज करें।",
-        "AI MARKET MATCH": "AI बाजार मिलान",
-        "We found 24 potential buyers for your products.": "हमें आपके उत्पादों के लिए 24 संभावित खरीदार मिले हैं।",
-        "B2B DIRECT SOURCING": "B2B प्रत्यक्ष स्रोत",
-        "Verified Artisan Clusters": "सत्यापित कारीगर क्लस्टर",
-        "Request Custom Bulk Quote →": "अनुकूलित थोक मूल्य का अनुरोध करें →",
-        "Contact Cooperative & Order": "कारीगर सहकारी समिति से संपर्क करें",
-        "OUR IMPACT": "हमारा प्रभाव",
-        "From local craftsmanship to global opportunity.": "स्थानीय शिल्प कौशल से वैश्विक अवसर तक।",
-        "KarigarAI reduces the digital barrier for marginalized artisans and helps them access continuous, year-round markets.": "कारीगरAI कारीगरों के लिए डिजिटल बाधा को कम करता है और उन्हें वर्ष भर निरंतर बाजारों तक पहुंचने में मदद करता है।",
-        "Days of Market Access": "बाजार पहुंच के दिन",
-        "Digital Reach Potential": "डिजिटल पहुंच क्षमता",
-        "AI Business Assistance": "AI व्यापार सहायता",
-        "AI-driven market linkage for artisans.": "कारीगरों के लिए AI-संचालित बाजार जुड़ाव।",
-        "Built for Smart India Hackathon": "स्मार्ट इंडिया हैकथॉन के लिए निर्मित"
+        "STEP 04": "चरण 04"
     },
     ta: {
         "KarigarAI": "காரிகர்AI",
@@ -202,6 +149,7 @@ const UI_DICTIONARY = {
         "Dynamic Pricing": "டைனமிக் விலை நிர்ணயம்",
         "Get an AI-powered competitive price based on costs and market trends.": "செலவுகள் மற்றும் சந்தை போக்குகளின் அடிப்படையில் AI-இயங்கும் போட்டி விலையைப் பெறுங்கள்.",
         "Market · Cost · Demand": "சந்தை · செலவு · தேவை",
+        "Bulk Orders": "மொத்த ஆர்டர்கள்",
         "Market Link": "சந்தை இணைப்பு",
         "Connect your products with buyers, retailers and larger markets.": "உங்கள் தயாரிப்புகளை வாங்குபவர்கள், சில்லறை விற்பனையாளர்கள் மற்றும் பெரிய சந்தைகளுடன் இணைக்கவும்.",
         "B2B · Buyers · Government": "B2B · வாங்குபவர்கள் · அரசு",
@@ -210,68 +158,12 @@ const UI_DICTIONARY = {
         "AUTHENTIC CATALOG": "உண்மையான பட்டியல்",
         "Available Handmade Crafts": "கிடைக்கும் கைவினை பொருட்கள்",
         "View All →": "அனைத்தையும் காண்க →",
-        "Traditional Bamboo Basket": "பாரம்பரிய மூங்கில் கூடை",
-        "Handcrafted · Eco-friendly": "கைவினை · சூழல் நட்பு",
-        "Handwoven Cotton Saree": "கைத்தறி பருத்தி சேலை",
-        "Traditional · Handwoven": "பாரம்பரிய · கைத்தறி",
-        "Terracotta Pot": "சுடுமண் பானை",
-        "Handmade · Traditional": "கைவினை · பாரம்பரியம்",
-        "Handcrafted Brass Diya Lamp": "பித்தளை தீப விளக்கு",
-        "Jaipur Blue Pottery Vase": "ஜெய்ப்பூர் நீல மட்பாண்ட பூந்தொட்டி",
-        "Cane Handcrafted Fruit Tray": "பிரம்பு பழ தட்டு",
         "Order Now 🛍": "இப்போது ஆர்டர் செய்க 🛍",
         "All Crafts": "அனைத்து கைவினைகளும்",
         "STEP 01": "படி 01",
-        "Make your product photo ready for online selling.": "உங்கள் தயாரிப்பு புகைப்படத்தை ஆன்லைன் விற்பனைக்கு தயார் செய்யுங்கள்.",
-        "Upload Product Photo": "தயாரிப்பு புகைப்படத்தை பதிவேற்றவும்",
-        "Take a photo or choose one from your device": "புகைப்படம் எடுக்கவும் அல்லது சாதனத்திலிருந்து தேர்வு செய்யவும்",
-        "Choose Photo": "புகைப்படத்தை தேர்வு செய்",
-        "AI Enhancement": "AI மேம்பாடு",
-        "Background Removal": "பின்னணி நீக்கம்",
-        "Remove unwanted surroundings": "தேவையற்ற பின்னணியை நீக்குங்கள்",
-        "Lighting Correction": "வெளிச்ச திருத்தம்",
-        "Improve brightness and clarity": "பிரகாசம் மற்றும் தெளிவை மேம்படுத்துங்கள்",
-        "E-commerce Format": "இ-காமர்ஸ் வடிவம்",
-        "Optimize image dimensions": "பட பரிமாணங்களை உகந்ததாக்குங்கள்",
-        "Enhance with AI": "AI மூலம் மேம்படுத்துங்கள்",
         "STEP 02": "படி 02",
-        "Multilingual Auto-Cataloger": "பன்மொழி தானியங்கி பட்டியல்",
-        "Tell us about your product. AI will create the listing.": "உங்கள் தயாரிப்பு பற்றி சொல்லுங்கள். AI பட்டியலை உருவாக்கும்.",
-        "Product Name": "தயாரிப்பு பெயர்",
-        "Describe your product": "உங்கள் தயாரிப்பை விவரியுங்கள்",
-        "Input Language": "உள்ளீட்டு மொழி",
-        "Generate AI Catalog": "AI பட்டியலை உருவாக்கு",
-        "AI GENERATED": "AI உருவாக்கியது",
-        "ENGLISH": "ஆங்கிலம்",
-        "हिन्दी": "இந்தி",
-        "SEO KEYWORDS": "SEO முக்கிய வார்த்தைகள்",
         "STEP 03": "படி 03",
-        "Dynamic Pricing Assistant": "டைனமிக் விலை உதவியாளர்",
-        "Get a competitive price recommendation.": "போட்டி விலை பரிந்துரையைப் பெறுங்கள்.",
-        "Raw Material Cost": "மூலப்பொருள் செலவு",
-        "Crafting / Labour Cost": "கைவினை / உழைப்பு செலவு",
-        "Other Costs": "இதர செலவுகள்",
-        "Analyze Market Price": "சந்தை விலையை பகுப்பாய்வு செய்",
-        "AI RECOMMENDED PRICE": "AI பரிந்துரைத்த விலை",
-        "Based on estimated market demand, production costs and competitive pricing.": "மதிப்பிடப்பட்ட சந்தை தேவை, உற்பத்தி செலவுகள் மற்றும் போட்டி விலையின் அடிப்படையில்.",
-        "AI Confidence": "AI நம்பிக்கை",
-        "STEP 04": "படி 04",
-        "Market Linkage": "சந்தை இணைப்பு",
-        "Discover potential markets for your products.": "உங்கள் தயாரிப்புகளுக்கான சாத்தியமான சந்தைகளைக் கண்டறியுங்கள்.",
-        "AI MARKET MATCH": "AI சந்தை பொருத்தம்",
-        "We found 24 potential buyers for your products.": "உங்கள் தயாரிப்புகளுக்கு 24 சாத்தியமான வாங்குபவர்களை நாங்கள் கண்டறிந்துள்ளோம்.",
-        "B2B DIRECT SOURCING": "B2B நேரடி ஆதாரம்",
-        "Verified Artisan Clusters": "சரிபார்க்கப்பட்ட கைவினைஞர் கிளஸ்டர்கள்",
-        "Request Custom Bulk Quote →": "மொத்த விலையைக் கோருங்கள் →",
-        "Contact Cooperative & Order": "கூட்டுறவு அமைப்பைத் தொடர்புகொண்டு ஆர்டர் செய்யுங்கள்",
-        "OUR IMPACT": "எங்கள் தாக்கம்",
-        "From local craftsmanship to global opportunity.": "உள்ளூர் கைவினைத்திறனிலிருந்து உலகளாவிய வாய்ப்பிற்கு.",
-        "KarigarAI reduces the digital barrier for marginalized artisans and helps them access continuous, year-round markets.": "காரிகர்AI கைவினைஞர்களுக்கான டிஜிட்டல் தடையைக் குறைத்து, ஆண்டு முழுவதும் தொடர்ச்சியான சந்தைகளை அணுக உதவுகிறது.",
-        "Days of Market Access": "சந்தை அணுகல் நாட்கள்",
-        "Digital Reach Potential": "டிஜிட்டல் சென்றடையும் திறன்",
-        "AI Business Assistance": "AI வணிக உதவி",
-        "AI-driven market linkage for artisans.": "கைவினைஞர்களுக்கான AI-இயங்கும் சந்தை இணைப்பு.",
-        "Built for Smart India Hackathon": "ஸ்மார்ட் இந்தியா ஹேக்கத்தானுக்காக உருவாக்கப்பட்டது"
+        "STEP 04": "படி 04"
     }
 };
 
@@ -290,8 +182,152 @@ try {
     if (savedUser) currentUser = JSON.parse(savedUser);
     const savedProds = localStorage.getItem("karigar_custom_products");
     if (savedProds) customSellerProducts = JSON.parse(savedProds);
+    const savedBulkOrders = localStorage.getItem("karigar_bulk_orders");
+    if (savedBulkOrders) bulkOrdersList = JSON.parse(savedBulkOrders);
+    const savedBulkSettings = localStorage.getItem("karigar_bulk_settings");
+    if (savedBulkSettings) sellerBulkSettings = Object.assign(sellerBulkSettings, JSON.parse(savedBulkSettings));
 } catch (e) {
     console.warn("localStorage init error:", e);
+}
+
+
+/* ================= BULK ORDERS (SELLER & BUYER) ================= */
+
+function syncBulkSettingsUI() {
+    const moqInput = document.getElementById("sellerBulkMoqInput");
+    const leadInput = document.getElementById("sellerBulkLeadInput");
+    const moqDisplay = document.getElementById("sellerBulkMoqDisplay");
+    const leadDisplay = document.getElementById("sellerBulkLeadDisplay");
+
+    if (moqInput) moqInput.value = sellerBulkSettings.moq;
+    if (leadInput) leadInput.value = sellerBulkSettings.leadDays;
+    if (moqDisplay) moqDisplay.innerText = `${sellerBulkSettings.moq} pcs`;
+    if (leadDisplay) leadDisplay.innerText = `Estimated lead time: ${sellerBulkSettings.leadDays} days for wholesale orders.`;
+
+    const bMoq = document.getElementById("clusterMoqBamboo");
+    const bLead = document.getElementById("clusterLeadBamboo");
+    const tMoq = document.getElementById("clusterMoqTextile");
+    const tLead = document.getElementById("clusterLeadTextile");
+    const pMoq = document.getElementById("clusterMoqPottery");
+    const pLead = document.getElementById("clusterLeadPottery");
+
+    if (bMoq) bMoq.innerText = `${sellerBulkSettings.moq} pcs`;
+    if (bLead) bLead.innerText = `${sellerBulkSettings.leadDays} days`;
+    if (tMoq) tMoq.innerText = `${Math.max(1, Math.round(sellerBulkSettings.moq / 2))} pcs`;
+    if (tLead) tLead.innerText = `${sellerBulkSettings.leadDays + 3} days`;
+    if (pMoq) pMoq.innerText = `${sellerBulkSettings.moq * 2} pcs`;
+    if (pLead) pLead.innerText = `${Math.max(1, sellerBulkSettings.leadDays - 2)} days`;
+}
+
+function saveSellerBulkSettings() {
+    const moq = Math.max(1, Number(document.getElementById("sellerBulkMoqInput")?.value) || 20);
+    const leadDays = Math.max(1, Number(document.getElementById("sellerBulkLeadInput")?.value) || 7);
+
+    sellerBulkSettings = { moq, leadDays };
+    try {
+        localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
+    } catch (e) {}
+
+    syncBulkSettingsUI();
+    alert(`✓ Bulk order terms updated: Min ${moq} pcs · ${leadDays} days lead time.`);
+}
+
+function renderSellerBulkOrders() {
+    syncBulkSettingsUI();
+
+    const listEl = document.getElementById("sellerBulkRequestsList");
+    const totalEl = document.getElementById("bulkRequestsCount");
+    const acceptedEl = document.getElementById("bulkAcceptedCount");
+    const pendingEl = document.getElementById("bulkPendingCount");
+
+    const acceptedCount = bulkOrdersList.filter(item => item.status === "Accepted").length;
+    const pendingCount = bulkOrdersList.filter(item => item.status === "Pending").length;
+
+    if (totalEl) totalEl.innerText = String(bulkOrdersList.length);
+    if (acceptedEl) acceptedEl.innerText = String(acceptedCount);
+    if (pendingEl) pendingEl.innerText = String(pendingCount);
+
+    if (!listEl) return;
+
+    if (bulkOrdersList.length === 0) {
+        listEl.innerHTML = `
+            <p style="padding: 20px; border: 1px dashed var(--border); border-radius: 12px; color: var(--text-light); font-size: 13px; text-align: center;">
+                No incoming bulk order requests yet. Buyer bulk quote inquiries will appear here.
+            </p>
+        `;
+        return;
+    }
+
+    listEl.innerHTML = bulkOrdersList.map(req => `
+        <div style="border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: #fcfbf8; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+            <div>
+                <strong>${req.target}</strong> · <span style="font-size: 12px; color: var(--text-light);">Qty: <strong>${req.qty} pcs</strong> · Buyer: ${req.buyerName}</span>
+                <div style="font-size: 12px; color: var(--text-light); margin-top: 4px;">${req.notes}</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: ${req.status === "Accepted" ? "#dcfce7" : req.status === "Declined" ? "#fee2e2" : "#fef6e7"}; color: ${req.status === "Accepted" ? "#166534" : req.status === "Declined" ? "#991b1b" : "#8b6528"};">${req.status}</span>
+                <button type="button" class="buy-btn" onclick="updateBulkRequestStatus('${req.id}', 'Accepted')">Accept</button>
+                <button type="button" class="switch-role-btn" onclick="updateBulkRequestStatus('${req.id}', 'Declined')">Decline</button>
+            </div>
+        </div>
+    `).join("");
+}
+
+function updateBulkRequestStatus(requestId, status) {
+    bulkOrdersList = bulkOrdersList.map(item => item.id === requestId ? Object.assign({}, item, { status }) : item);
+    try {
+        localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
+    } catch (e) {}
+    renderSellerBulkOrders();
+}
+
+function openBulkOrderModal(targetLabel) {
+    const modal = document.getElementById("bulkOrderModal");
+    const targetInput = document.getElementById("bulkTargetName");
+    const qtyInput = document.getElementById("bulkQtyInput");
+    const notesInput = document.getElementById("bulkNotesInput");
+
+    if (targetInput) targetInput.value = targetLabel || "Bulk Craft Order";
+    if (qtyInput) qtyInput.value = String(sellerBulkSettings.moq || 20);
+    if (notesInput) notesInput.value = "";
+    if (modal) modal.classList.remove("hidden");
+}
+
+function closeBulkOrderModal() {
+    const modal = document.getElementById("bulkOrderModal");
+    if (modal) modal.classList.add("hidden");
+}
+
+function handleBulkOrderSubmit(event) {
+    event.preventDefault();
+    const target = document.getElementById("bulkTargetName")?.value || "Bulk Craft Order";
+    const qty = Math.max(1, Number(document.getElementById("bulkQtyInput")?.value) || 20);
+    const notes = document.getElementById("bulkNotesInput")?.value.trim() || "";
+    const buyerName = (currentUser && currentUser.name) || "Retailer Buyer";
+
+    const newBulkReq = {
+        id: "bulk_" + Date.now(),
+        target,
+        qty,
+        notes,
+        buyerName,
+        status: "Pending"
+    };
+
+    bulkOrdersList.unshift(newBulkReq);
+    try {
+        localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
+    } catch (e) {}
+
+    renderSellerBulkOrders();
+    closeBulkOrderModal();
+
+    alert(
+        `📦 Bulk Request Sent!\n\n` +
+        `Target: ${target}\n` +
+        `Quantity: ${qty} pcs\n` +
+        `Sent to Seller Bulk Orders queue.`
+    );
 }
 
 
@@ -868,6 +904,7 @@ function updateUIRole() {
     }
 
     renderCustomProductsToBuyerGrid();
+    renderSellerBulkOrders();
 }
 
 function handleHeroAction() {
@@ -1126,22 +1163,6 @@ function handleOrderSubmit(event) {
     );
 }
 
-function requestBulkQuote() {
-    alert(
-        "📦 B2B Bulk Sourcing Request Initiated!\n\n" +
-        "We have forwarded your wholesale inquiry to the Artisan Craft Cluster Coordinator.\n" +
-        "You will receive customized bulk pricing and sample dispatch details within 24 hours."
-    );
-}
-
-function contactArtisan(clusterName) {
-    alert(
-        `✦ Connected to ${clusterName}!\n\n` +
-        `Direct maker connection established.\n` +
-        `You can now chat, discuss custom dimensions, and place wholesale craft orders.`
-    );
-}
-
 
 /* ================= WORKSPACE SHOW/HIDE (SELLER) ================= */
 
@@ -1194,6 +1215,11 @@ function openCatalog() {
 
 function openPricing() {
     openWorkspace("pricing");
+}
+
+function openBulkOrders() {
+    renderSellerBulkOrders();
+    openWorkspace("bulkWorkspace");
 }
 
 function openMarket() {
@@ -1765,7 +1791,8 @@ function collectTranslatableTextNodes() {
         document.querySelector("main"),
         document.querySelector("footer"),
         document.getElementById("authModal"),
-        document.getElementById("orderModal")
+        document.getElementById("orderModal"),
+        document.getElementById("bulkOrderModal")
     ].filter(Boolean);
 
     const nodes = [];
@@ -1781,7 +1808,7 @@ function collectTranslatableTextNodes() {
         for (let child = elem.firstChild; child; child = child.nextSibling) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child.nodeValue.trim();
-                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔]+$/.test(text);
+                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔📦]+$/.test(text);
                 if (text.length > 1 && !isNumericOrSymbol) {
                     nodes.push(child);
                     if (!originalDomTexts.has(child)) {
@@ -1868,6 +1895,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     updateUIRole();
     renderCustomProductsToBuyerGrid();
+    renderSellerBulkOrders();
 
     const searchInput = document.getElementById("buyerSearchInput");
     if (searchInput) {
@@ -1884,6 +1912,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 window.addEventListener("click", function(event) {
     const authModal = document.getElementById("authModal");
     const orderModal = document.getElementById("orderModal");
+    const bulkOrderModal = document.getElementById("bulkOrderModal");
     if (event.target === authModal) closeAuthModal();
     if (event.target === orderModal) closeOrderModal();
+    if (event.target === bulkOrderModal) closeBulkOrderModal();
 });
