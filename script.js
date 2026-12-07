@@ -935,7 +935,7 @@ function renderCustomProductsToBuyerGrid() {
         grid.innerHTML = `
             <p style="grid-column: 1 / -1; text-align: center; padding: 32px; color: #6b7280;">
                 ${isSeller
-                    ? "No products uploaded yet. Add your product details, analyze price, and click Publish Product."
+                    ? "No products uploaded yet. Add your product details, set stock & price, and click Publish Product."
                     : "No products available yet. Please check back once the seller publishes a product."}
             </p>
         `;
@@ -954,23 +954,25 @@ function renderCustomProductsToBuyerGrid() {
 
         const safeName = String(prod.name || "Craft Item").replace(/'/g, "\\'");
         const formattedPrice = "₹" + Number(prod.price || 1250).toLocaleString("en-IN");
+        const stockCount = Math.max(0, Number(prod.stock ?? 0));
+        const stockLabel = stockCount > 0 ? `In Stock: ${stockCount} pcs` : "Out of Stock";
 
         card.innerHTML = `
             <div class="product-image ${prod.category || "textile"}" ${imgStyle}>
                 <span>HANDCRAFT</span>
-                <span class="stock-badge buyer-only ${isSeller ? "hidden" : ""}">In Stock: ${prod.stock || 25} pcs</span>
+                <span class="stock-badge buyer-only ${isSeller ? "hidden" : ""}">${stockLabel}</span>
             </div>
             <div class="product-info">
                 <h3>${prod.name}</h3>
                 <p>${prod.subtitle || "Handcrafted · Verified Artisan"}</p>
                 <div class="product-bottom">
                     <strong>${formattedPrice}</strong>
-                    <span class="status seller-only ${!isSeller ? "hidden" : ""}">● Listed</span>
+                    <span class="status seller-only ${!isSeller ? "hidden" : ""}">● ${stockCount > 0 ? `${stockCount} in stock` : "Out of stock"}</span>
                     <button type="button" class="seller-only ${!isSeller ? "hidden" : ""}" onclick="deleteCustomProduct('${prod.id}')" style="margin-left: 8px; cursor: pointer;">
                         Remove
                     </button>
-                    <button class="buy-btn buyer-only ${isSeller ? "hidden" : ""}" onclick="orderProduct('${safeName}', '${formattedPrice}')">
-                        Order Now 🛍
+                    <button class="buy-btn buyer-only ${isSeller ? "hidden" : ""}" ${stockCount <= 0 ? "disabled" : ""} onclick="orderProduct('${safeName}', '${formattedPrice}')">
+                        ${stockCount > 0 ? "Order Now 🛍" : "Sold Out"}
                     </button>
                 </div>
             </div>
@@ -986,11 +988,13 @@ function publishSellerProduct() {
     const nameElem = document.getElementById("productName");
     const descElem = document.getElementById("productDescription");
     const priceElem = document.getElementById("recommendedPrice");
+    const stockElem = document.getElementById("sellerStockInput");
 
     const rawName = (nameElem && nameElem.value.trim()) || "Handcrafted Artisan Craft";
     const rawDesc = (descElem && descElem.value.trim()) || "Handmade · Eco-friendly · Artisan Made";
     const priceText = (priceElem && priceElem.innerText) || "₹1,250";
     const numericPrice = Number(priceText.replace(/[^\d]/g, "")) || 1250;
+    const userStock = Math.max(0, Number(stockElem && stockElem.value) || 0);
     const category = detectCraftCategory(rawName + " " + rawDesc);
 
     const newProduct = {
@@ -999,7 +1003,7 @@ function publishSellerProduct() {
         subtitle: rawDesc.slice(0, 65),
         price: numericPrice,
         category: category,
-        stock: 25,
+        stock: userStock,
         image: currentProcessedImage || null
     };
 
@@ -1012,7 +1016,7 @@ function publishSellerProduct() {
 
     alert(
         `🎉 Product Published Successfully!\n\n` +
-        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")}) is now live for Buyers in Available Handmade Crafts.`
+        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) is now live for Buyers in Available Handmade Crafts.`
     );
 }
 
@@ -1064,8 +1068,21 @@ function handleOrderSubmit(event) {
     event.preventDefault();
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
-    const qty = document.getElementById("orderQuantity")?.value || "1";
+    const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
     const address = document.getElementById("orderAddress")?.value || "";
+
+    const targetProd = customSellerProducts.find(p => p.name === name);
+    if (targetProd) {
+        if (qty > targetProd.stock) {
+            alert(`Only ${targetProd.stock} pcs available in stock for "${name}".`);
+            return;
+        }
+        targetProd.stock = Math.max(0, targetProd.stock - qty);
+        try {
+            localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+        } catch (e) {}
+        renderCustomProductsToBuyerGrid();
+    }
 
     closeOrderModal();
 
@@ -1843,6 +1860,22 @@ document.addEventListener(
 );
 
 function ensurePublishProductButtonInPricing() {
+    const costForm = document.querySelector("#pricing .cost-form");
+    if (costForm && !document.getElementById("sellerStockInput")) {
+        const analyzeBtn = costForm.querySelector("button");
+        const stockLabel = document.createElement("label");
+        stockLabel.innerText = "Available Stock (Pieces)";
+
+        const stockInput = document.createElement("input");
+        stockInput.type = "number";
+        stockInput.id = "sellerStockInput";
+        stockInput.value = "10";
+        stockInput.min = "0";
+
+        costForm.insertBefore(stockLabel, analyzeBtn);
+        costForm.insertBefore(stockInput, analyzeBtn);
+    }
+
     const priceResult = document.querySelector("#pricing .price-result");
     if (!priceResult) return;
     if (document.getElementById("dynamicPublishProductBtn")) return;
