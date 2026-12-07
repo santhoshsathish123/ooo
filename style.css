@@ -1,4 +1,6 @@
-* {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -1002,6 +1004,26 @@ main {
 }
 
 
+.product-card.search-hidden {
+
+    display: none !important;
+
+}
+
+
+#noSearchResultsBox {
+
+    background: white;
+
+    border: 1px solid var(--border);
+
+    border-radius: 18px;
+
+    margin-top: 10px;
+
+}
+
+
 .product-image {
 
     height: 180px;
@@ -1198,9 +1220,6 @@ main {
 }
 
 
-/* ================= BUYER SOURCING GRID ================= */
-
-.buyer-sourcing-
 /* ================= BUYER SOURCING GRID ================= */
 
 .buyer-sourcing-grid {
