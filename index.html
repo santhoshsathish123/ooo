@@ -241,27 +241,27 @@
         </div>
 
 
-        <div class="action-card" onclick="openMarket()">
+        <div class="action-card" onclick="openBulkOrders()">
 
             <div class="action-top">
 
                 <div class="action-icon market">
-                    ◉
+                    📦
                 </div>
 
                 <span class="arrow">↗</span>
 
             </div>
 
-            <h3>Market Link</h3>
+            <h3>Bulk Orders</h3>
 
             <p>
-                Connect your products with buyers,
-                retailers and larger markets.
+                Set wholesale minimums and manage
+                incoming bulk buyer inquiries.
             </p>
 
             <div class="feature-tag">
-                B2B · Buyers · Government
+                Wholesale · MOQ · Quotes
             </div>
 
         </div>
@@ -336,7 +336,7 @@
             <h2>Verified Artisan Clusters</h2>
         </div>
 
-        <button class="text-btn" onclick="requestBulkQuote()">
+        <button class="text-btn" onclick="openBulkOrderModal('Custom Bulk Sourcing')">
             Request Custom Bulk Quote →
         </button>
 
@@ -351,10 +351,10 @@
             <h3>Assam Bamboo Craft Cooperative</h3>
             <p>45 Master Weavers · Guwahati, Assam</p>
             <div class="sourcing-stats">
-                <span>Min Order: <strong>20 pcs</strong></span>
-                <span>Lead Time: <strong>7 days</strong></span>
+                <span>Min Order: <strong id="clusterMoqBamboo">20 pcs</strong></span>
+                <span>Lead Time: <strong id="clusterLeadBamboo">7 days</strong></span>
             </div>
-            <button class="sourcing-btn" onclick="contactArtisan('Assam Bamboo Craft Cooperative')">
+            <button class="sourcing-btn" onclick="openBulkOrderModal('Assam Bamboo Craft Cooperative')">
                 Contact Cooperative & Order
             </button>
         </div>
@@ -365,10 +365,10 @@
             <h3>Varanasi Handloom Weavers Guild</h3>
             <p>60 Traditional Looms · Varanasi, UP</p>
             <div class="sourcing-stats">
-                <span>Min Order: <strong>10 pcs</strong></span>
-                <span>Lead Time: <strong>10 days</strong></span>
+                <span>Min Order: <strong id="clusterMoqTextile">10 pcs</strong></span>
+                <span>Lead Time: <strong id="clusterLeadTextile">10 days</strong></span>
             </div>
-            <button class="sourcing-btn" onclick="contactArtisan('Varanasi Handloom Weavers Guild')">
+            <button class="sourcing-btn" onclick="openBulkOrderModal('Varanasi Handloom Weavers Guild')">
                 Contact Cooperative & Order
             </button>
         </div>
@@ -379,10 +379,10 @@
             <h3>Bankura Terracotta Potter Guild</h3>
             <p>35 Master Potters · Bishnupur, WB</p>
             <div class="sourcing-stats">
-                <span>Min Order: <strong>50 pcs</strong></span>
-                <span>Lead Time: <strong>5 days</strong></span>
+                <span>Min Order: <strong id="clusterMoqPottery">50 pcs</strong></span>
+                <span>Lead Time: <strong id="clusterLeadPottery">5 days</strong></span>
             </div>
-            <button class="sourcing-btn" onclick="contactArtisan('Bankura Terracotta Potter Guild')">
+            <button class="sourcing-btn" onclick="openBulkOrderModal('Bankura Terracotta Potter Guild')">
                 Contact Cooperative & Order
             </button>
         </div>
@@ -777,6 +777,68 @@
 </section>
 
 
+<!-- ================= SELLER BULK ORDERS WORKSPACE ================= -->
+
+<section id="bulkWorkspace" class="workspace seller-only hidden">
+
+    <div class="workspace-header">
+
+        <div>
+            <p class="eyebrow">STEP 04 · WHOLESALE</p>
+            <h2>Bulk Orders & Quotes</h2>
+            <p>
+                Configure your minimum bulk order quantity and manage buyer bulk requests.
+            </p>
+        </div>
+
+        <button class="close-btn" onclick="closeWorkspace()">×</button>
+
+    </div>
+
+    <div class="pricing-layout" style="margin-bottom: 24px;">
+
+        <div class="cost-form">
+            <label>Minimum Bulk Order (Pieces)</label>
+            <input type="number" id="sellerBulkMoqInput" value="20" min="1">
+
+            <label>Estimated Dispatch Lead Time (Days)</label>
+            <input type="number" id="sellerBulkLeadInput" value="7" min="1">
+
+            <button type="button" class="primary-btn full" onclick="saveSellerBulkSettings()">
+                Save Bulk Terms
+            </button>
+        </div>
+
+        <div class="price-result">
+            <span>ACTIVE BULK POLICY</span>
+            <h1 id="sellerBulkMoqDisplay">20 pcs</h1>
+            <p id="sellerBulkLeadDisplay">Estimated lead time: 7 days for wholesale orders.</p>
+            <div class="price-range">
+                <div>
+                    <small>INCOMING REQUESTS</small>
+                    <strong id="bulkRequestsCount">0</strong>
+                </div>
+                <div class="recommended">
+                    <small>ACCEPTED</small>
+                    <strong id="bulkAcceptedCount">0</strong>
+                </div>
+                <div>
+                    <small>PENDING</small>
+                    <strong id="bulkPendingCount">0</strong>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div>
+        <span class="label" style="display: block; margin-bottom: 10px;">INCOMING BUYER BULK REQUESTS</span>
+        <div id="sellerBulkRequestsList" style="display: grid; gap: 12px;"></div>
+    </div>
+
+</section>
+
+
 <!-- ================= MARKET LINK ================= -->
 
 <section id="market" class="workspace seller-only hidden">
@@ -1051,6 +1113,42 @@
 
             <button type="submit" class="primary-btn full" id="authSubmitBtn">
                 ✦ Enter KarigarAI as Seller
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- ================= BULK ORDER MODAL (Buyer -> Seller) ================= -->
+
+<div class="modal-overlay hidden" id="bulkOrderModal">
+
+    <div class="modal-card">
+
+        <button class="modal-close" onclick="closeBulkOrderModal()">×</button>
+
+        <div class="modal-brand">
+            <span class="modal-brand-icon">📦</span>
+            <h2>Request Bulk Order / Quote</h2>
+            <p>Send a wholesale request directly to the seller/cluster</p>
+        </div>
+
+        <form class="auth-form" onsubmit="handleBulkOrderSubmit(event)">
+
+            <label>Cluster / Product Focus</label>
+            <input type="text" id="bulkTargetName" readonly>
+
+            <label>Bulk Quantity (Pieces)</label>
+            <input type="number" id="bulkQtyInput" value="25" min="1" required>
+
+            <label>Delivery City & Notes</label>
+            <input type="text" id="bulkNotesInput" placeholder="e.g. Chennai · Custom packaging needed" required>
+
+            <button type="submit" class="primary-btn full" style="margin-top: 16px;">
+                Send Bulk Request to Seller
             </button>
 
         </form>
