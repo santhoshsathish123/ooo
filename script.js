@@ -1039,8 +1039,6 @@ function filterBuyerProducts() {
     const existingEmptyMsg = document.getElementById("noSearchResultsMessage");
     if (existingEmptyMsg) existingEmptyMsg.remove();
 
-    if (cards.length === 0) return;
-
     let visibleCount = 0;
 
     cards.forEach(card => {
@@ -1067,10 +1065,10 @@ function filterBuyerProducts() {
     if (visibleCount === 0) {
         const emptyMsg = document.createElement("p");
         emptyMsg.id = "noSearchResultsMessage";
-        emptyMsg.style.cssText = "grid-column: 1 / -1; text-align: center; padding: 36px 16px; color: #6b7280; font-size: 15px; font-weight: 500;";
+        emptyMsg.style.cssText = "grid-column: 1 / -1; text-align: center; padding: 36px 16px; color: #6b7280; font-size: 16px; font-weight: 600;";
         emptyMsg.innerText = rawSearch
             ? `No results found for "${rawSearch}".`
-            : "No results found in this category.";
+            : "No results found.";
         grid.appendChild(emptyMsg);
     }
 }
@@ -1866,6 +1864,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     updateUIRole();
     renderCustomProductsToBuyerGrid();
+
+    const searchInput = document.getElementById("buyerSearchInput");
+    if (searchInput) {
+        searchInput.addEventListener("keydown", function(event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                filterBuyerProducts();
+            }
+        });
+    }
 });
 
 // Close modals when clicking outside
