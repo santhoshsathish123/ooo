@@ -915,6 +915,14 @@ function detectCraftCategory(nameText) {
     return "textile";
 }
 
+function deleteCustomProduct(productId) {
+    customSellerProducts = customSellerProducts.filter(item => item.id !== productId);
+    try {
+        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+    } catch (e) {}
+    renderCustomProductsToBuyerGrid();
+}
+
 function renderCustomProductsToBuyerGrid() {
     const grid = document.getElementById("productsGrid");
     if (!grid) return;
@@ -958,6 +966,9 @@ function renderCustomProductsToBuyerGrid() {
                 <div class="product-bottom">
                     <strong>${formattedPrice}</strong>
                     <span class="status seller-only ${!isSeller ? "hidden" : ""}">● Listed</span>
+                    <button type="button" class="seller-only ${!isSeller ? "hidden" : ""}" onclick="deleteCustomProduct('${prod.id}')" style="margin-left: 8px; cursor: pointer;">
+                        Remove
+                    </button>
                     <button class="buy-btn buyer-only ${isSeller ? "hidden" : ""}" onclick="orderProduct('${safeName}', '${formattedPrice}')">
                         Order Now 🛍
                     </button>
