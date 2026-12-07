@@ -1878,7 +1878,11 @@ function ensurePublishProductButtonInPricing() {
 
     const priceResult = document.querySelector("#pricing .price-result");
     if (!priceResult) return;
-    if (document.getElementById("dynamicPublishProductBtn")) return;
+
+    const existingPublishBtn = Array.from(priceResult.querySelectorAll("button")).find(
+        btn => btn.innerText.includes("Publish Product")
+    );
+    if (existingPublishBtn) return;
 
     const btn = document.createElement("button");
     btn.type = "button";
