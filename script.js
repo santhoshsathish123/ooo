@@ -1846,14 +1846,3 @@ window.addEventListener("click", function(event) {
     if (event.target === authModal) closeAuthModal();
     if (event.target === orderModal) closeOrderModal();
 });
-
-// Publish Product Button Handler
-document.addEventListener(
-    "click",
-    function(event) {
-        const targetBtn = event.target.closest("button");
-        if (targetBtn && targetBtn.innerText.trim() === "Publish Product") {
-            publishSellerProduct();
-        }
-    }
-);
