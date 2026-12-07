@@ -1032,16 +1032,20 @@ function filterBuyerProducts() {
     const cards = document.querySelectorAll("#productsGrid .product-card");
 
     cards.forEach(card => {
-        const cardCategory = card.getAttribute("data-category") || "";
+        const cardCategory = (card.getAttribute("data-category") || "").toLowerCase();
         const cardName = (card.getAttribute("data-name") || "").toLowerCase();
+        const cardTitle = (card.querySelector("h3")?.innerText || "").toLowerCase();
+        const cardDesc = (card.querySelector("p")?.innerText || "").toLowerCase();
+
+        const combinedText = `${cardName} ${cardTitle} ${cardDesc} ${cardCategory}`;
 
         const matchesCategory = activeCategoryFilter === "all" || cardCategory === activeCategoryFilter;
-        const matchesSearch = !searchVal || cardName.includes(searchVal) || cardCategory.includes(searchVal);
+        const matchesSearch = !searchVal || combinedText.includes(searchVal);
 
         if (matchesCategory && matchesSearch) {
-            card.style.display = "flex";
+            card.classList.remove("search-hidden");
         } else {
-            card.style.display = "none";
+            card.classList.add("search-hidden");
         }
     });
 }
