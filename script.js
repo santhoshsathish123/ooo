@@ -56,6 +56,8 @@ let currentUser = null;
 let customSellerProducts = [];
 let bulkOrdersList = [];
 let sellerBulkSettings = { moq: 20, leadDays: 7 };
+let sellerNotifications = [];
+let activeNotificationFilter = "all";
 let activeCategoryFilter = "all";
 let originalPreviewSrc = null;
 let currentProcessedImage = null;
@@ -186,8 +188,105 @@ try {
     if (savedBulkOrders) bulkOrdersList = JSON.parse(savedBulkOrders);
     const savedBulkSettings = localStorage.getItem("karigar_bulk_settings");
     if (savedBulkSettings) sellerBulkSettings = Object.assign(sellerBulkSettings, JSON.parse(savedBulkSettings));
+    const savedNotifs = localStorage.getItem("karigar_seller_notifications");
+    if (savedNotifs) sellerNotifications = JSON.parse(savedNotifs);
 } catch (e) {
     console.warn("localStorage init error:", e);
+}
+
+
+/* ================= SELLER ORDER NOTIFICATIONS (READ / UNREAD) ================= */
+
+function saveSellerNotifications() {
+    try {
+        localStorage.setItem("karigar_seller_notifications", JSON.stringify(sellerNotifications));
+    } catch (e) {}
+}
+
+function addSellerNotification(title, detail) {
+    const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    sellerNotifications.unshift({
+        id: "notif_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        title,
+        detail,
+        time: nowTime,
+        read: false
+    });
+    saveSellerNotifications();
+    renderSellerNotifications();
+}
+
+function setNotificationFilter(filterType, buttonElem) {
+    activeNotificationFilter = filterType;
+    ["notifFilterAll", "notifFilterUnread", "notifFilterRead"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove("active");
+    });
+    if (buttonElem) buttonElem.classList.add("active");
+    renderSellerNotifications();
+}
+
+function toggleNotificationReadState(notifId) {
+    sellerNotifications = sellerNotifications.map(n =>
+        n.id === notifId ? Object.assign({}, n, { read: !n.read }) : n
+    );
+    saveSellerNotifications();
+    renderSellerNotifications();
+}
+
+function markAllNotificationsRead() {
+    sellerNotifications = sellerNotifications.map(n => Object.assign({}, n, { read: true }));
+    saveSellerNotifications();
+    renderSellerNotifications();
+}
+
+function renderSellerNotifications() {
+    const listEl = document.getElementById("sellerNotificationsList");
+    const badgeEl = document.getElementById("sellerUnreadBadge");
+
+    const unreadCount = sellerNotifications.filter(n => !n.read).length;
+    if (badgeEl) {
+        badgeEl.innerText = `${unreadCount} Unread`;
+        badgeEl.style.background = unreadCount > 0 ? "#fef6e7" : "#f3f4f6";
+        badgeEl.style.color = unreadCount > 0 ? "#8b6528" : "#6b7280";
+    }
+
+    if (!listEl) return;
+
+    const filtered = sellerNotifications.filter(n => {
+        if (activeNotificationFilter === "unread") return !n.read;
+        if (activeNotificationFilter === "read") return n.read;
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = `
+            <p style="padding: 14px; border: 1px dashed var(--border); border-radius: 12px; color: var(--text-light); font-size: 13px; text-align: center;">
+                ${activeNotificationFilter === "unread"
+                    ? "No unread order notifications."
+                    : activeNotificationFilter === "read"
+                        ? "No read order notifications yet."
+                        : "No order notifications yet. When a buyer orders a product, it will appear here."}
+            </p>
+        `;
+        return;
+    }
+
+    listEl.innerHTML = filtered.map(n => `
+        <div style="border: 1px solid ${n.read ? "var(--border)" : "#d99b3d"}; background: ${n.read ? "#fcfbf8" : "#fffdf7"}; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+            <div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: ${n.read ? "#e5e7eb" : "#dcfce7"}; color: ${n.read ? "#4b5563" : "#166534"};">${n.read ? "READ" : "UNREAD"}</span>
+                    <strong style="font-size: 13.5px;">${n.title}</strong>
+                    <span style="font-size: 11px; color: var(--text-light);">${n.time}</span>
+                </div>
+                <div style="font-size: 12.5px; color: var(--text-light); margin-top: 4px;">${n.detail}</div>
+            </div>
+            <button type="button" class="switch-role-btn" onclick="toggleNotificationReadState('${n.id}')">
+                ${n.read ? "Mark Unread" : "Mark Read"}
+            </button>
+        </div>
+    `).join("");
 }
 
 
@@ -318,6 +417,11 @@ function handleBulkOrderSubmit(event) {
     try {
         localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
     } catch (e) {}
+
+    addSellerNotification(
+        `New Bulk Quote Request (${qty} pcs)`,
+        `${buyerName} requested ${qty} pcs for "${target}" — ${notes}`
+    );
 
     renderSellerBulkOrders();
     closeBulkOrderModal();
@@ -905,6 +1009,7 @@ function updateUIRole() {
 
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
+    renderSellerNotifications();
 }
 
 function handleHeroAction() {
@@ -1138,6 +1243,7 @@ function handleOrderSubmit(event) {
     const price = document.getElementById("orderProductPrice")?.value || "";
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
     const address = document.getElementById("orderAddress")?.value || "";
+    const buyerName = (currentUser && currentUser.name) || "Buyer";
 
     const targetProd = customSellerProducts.find(p => p.name === name);
     if (targetProd) {
@@ -1151,6 +1257,11 @@ function handleOrderSubmit(event) {
         } catch (e) {}
         renderCustomProductsToBuyerGrid();
     }
+
+    addSellerNotification(
+        `New Order: ${name} (${qty} pcs)`,
+        `Ordered by ${buyerName} at ${price} each · Ship to: ${address}`
+    );
 
     closeOrderModal();
 
@@ -1808,7 +1919,7 @@ function collectTranslatableTextNodes() {
         for (let child = elem.firstChild; child; child = child.nextSibling) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child.nodeValue.trim();
-                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔📦]+$/.test(text);
+                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔📦🔔]+$/.test(text);
                 if (text.length > 1 && !isNumericOrSymbol) {
                     nodes.push(child);
                     if (!originalDomTexts.has(child)) {
@@ -1896,6 +2007,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     updateUIRole();
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
+    renderSellerNotifications();
 
     const searchInput = document.getElementById("buyerSearchInput");
     if (searchInput) {
