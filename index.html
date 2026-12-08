@@ -146,9 +146,28 @@
 </section>
 
 
-<!-- ================= SELLER ONLY: QUICK ACTIONS ================= -->
+<!-- ================= SELLER ONLY: QUICK ACTIONS & ORDER NOTIFICATIONS ================= -->
 
 <section class="section seller-only" id="sellerQuickActions">
+
+    <div class="buyer-filter-card" id="sellerNotificationsBox" style="margin-top: 0; margin-bottom: 28px;">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 18px;">🔔</span>
+                <strong>Order Notifications</strong>
+                <span id="sellerUnreadBadge" style="font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #fef6e7; color: #8b6528; border: 1px solid #ebdec5;">
+                    0 Unread
+                </span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" class="pill active" id="notifFilterAll" onclick="setNotificationFilter('all', this)">All</button>
+                <button type="button" class="pill" id="notifFilterUnread" onclick="setNotificationFilter('unread', this)">Unread</button>
+                <button type="button" class="pill" id="notifFilterRead" onclick="setNotificationFilter('read', this)">Read</button>
+                <button type="button" class="switch-role-btn" onclick="markAllNotificationsRead()">Mark All Read</button>
+            </div>
+        </div>
+        <div id="sellerNotificationsList" style="display: grid; gap: 10px;"></div>
+    </div>
 
     <div class="section-heading">
 
