@@ -27,8 +27,8 @@ const KARIGAR_UPI_ID = "santhosh220508@fam";
 const KARIGAR_UPI_NAME = "KarigarAI";
 const KARIGAR_FREE_ORDERS = 9;
 const KARIGAR_COMMISSION_RATE = 0.02;
-const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v3";
-const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V3:";
+const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v5";
+const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V5:";
 const SELLER_PAYOUT_QR_KEY = "karigar_seller_payout_upi_v1";
 
 let generatedEmailOtp = null;
@@ -36,6 +36,10 @@ let otpExpiryTime = 0;
 let isEmailOtpVerified = false;
 let lastOtpEmail = "";
 let isSellerAadhaarValid = false;
+
+let activeBuyerPaymentMode = "gpay"; // "gpay" or "cod"
+let activeCodDeliveryOtp = null;
+let isCodQrUnlockedByOtp = false;
 
 function loadKarigarWalletState() {
     const fallback = {
@@ -252,7 +256,7 @@ function ensureSellerPayoutQrSection() {
                 <div>
                     <strong>📱 Seller Payout QR (Buyer Payment Receive)</strong>
                     <div style="font-size:12px;color:#4b5563;margin-top:2px;">
-                        Buyer ஆர்டர் பண்ணும்போது உங்க UPI ID-க்கு நேரடியா பணம் அனுப்ப இந்த QR காட்டும்.
+                        Buyer orders when paying directly to your UPI ID / Buyer ஆர்டர் பண்ணும்போது உங்க UPI ID-க்கு நேரடியா பணம் அனுப்ப இந்த QR காட்டும்.
                     </div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -290,13 +294,13 @@ function saveSellerPayoutUpi() {
     const inputEl = document.getElementById("sellerPayoutUpiInput");
     const upiVal = (inputEl ? inputEl.value : "").trim();
     if (!upiVal || !upiVal.includes("@")) {
-        alert("சரியான Seller UPI ID போடுங்க (உதாரணம்: name@okaxis).");
+        alert("Please enter a valid Seller UPI ID / சரியான Seller UPI ID போடுங்க (உதாரணம்: name@okaxis).");
         return;
     }
     sellerPayoutUpi = upiVal;
     persistAllAppState();
     renderSellerPayoutQrPreview();
-    alert("Seller UPI QR சேவ் ஆயிடுச்சு! Buyer ஆர்டர் பண்ணும்போது உங்க QR காட்டும்.");
+    alert("Seller UPI QR saved! / Seller UPI QR சேவ் ஆயிடுச்சு!");
 }
 
 function renderSellerPayoutQrPreview() {
@@ -304,7 +308,7 @@ function renderSellerPayoutQrPreview() {
     if (!previewEl) return;
 
     if (!sellerPayoutUpi) {
-        previewEl.innerHTML = `<span style="font-size:12px;color:#92400e;">⚠️ இன்னும் Seller UPI ID சேவ் பண்ணல. மேல UPI ID போட்டு Save Seller QR அமுக்குங்க.</span>`;
+        previewEl.innerHTML = `<span style="font-size:12px;color:#92400e;">⚠️ Seller UPI ID not saved yet / இன்னும் Seller UPI ID சேவ் பண்ணல.</span>`;
         return;
     }
 
@@ -315,7 +319,7 @@ function renderSellerPayoutQrPreview() {
         <img src="${qrUrl}" alt="Seller Payment QR" style="width:120px;height:120px;border-radius:8px;border:1px solid #e5e7eb;">
         <div style="font-size:13px;">
             <div><strong>Active Seller UPI:</strong> ${sellerPayoutUpi}</div>
-            <div style="font-size:12px;color:#4b5563;margin-top:4px;">Buyer இந்த QR-ஐ ஸ்கேன் பண்ணி உங்களுக்கு நேரடியா காசு அனுப்புவான்.</div>
+            <div style="font-size:12px;color:#4b5563;margin-top:4px;">Buyers scan this QR to pay you directly / Buyer இந்த QR-ஐ ஸ்கேன் பண்ணி உங்களுக்கு நேரடியா காசு அனுப்புவான்.</div>
         </div>
     `;
 }
@@ -498,10 +502,9 @@ function handleBulkOrderSubmit(event) {
     closeBulkOrderModal();
 
     alert(
-        `📦 Bulk Request Sent!\n\n` +
+        `📦 Bulk Request Sent! / பல்க் ஆர்டர் அனுப்பியாச்சு!\n\n` +
         `Target: ${target}\n` +
-        `Quantity: ${qty} pcs\n` +
-        `Sent to Seller Bulk Orders queue.`
+        `Quantity: ${qty} pcs`
     );
 }
 
@@ -522,12 +525,12 @@ function ensureBuyerAddressFieldInModal() {
         wrap.style.cssText = "margin-top: 12px; text-align: left; display: none;";
         wrap.innerHTML = `
             <label for="buyerDeliveryAddressInput" style="display: block; margin-bottom: 6px;">
-                Delivery Address (Buyer கட்டாயம் போடணும்)
+                Delivery Address (Required for Buyer / Buyer கட்டாயம் போடணும்)
             </label>
             <textarea
                 id="buyerDeliveryAddressInput"
                 rows="2"
-                placeholder="முழு டெலிவரி அட்ரஸ், ஏரியா, சிட்டி, பின்-கோட் போடுங்க..."
+                placeholder="Enter full delivery address / முழு டெலிவரி அட்ரஸ் போடுங்க..."
                 style="width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; box-sizing: border-box; font-family: inherit;"
             ></textarea>
         `;
@@ -563,9 +566,10 @@ function openAuthModal() {
     ensureBuyerAddressFieldInModal();
 
     if (karigarWallet.lockedRole) {
+        const roleUpper = karigarWallet.lockedRole.toUpperCase();
         alert(
-            `உங்க அக்கவுண்ட் ${karigarWallet.lockedRole.toUpperCase()} role-ல லாக் ஆயிடுச்சு! ` +
-            `Seller-ஆ இருந்தா Buyer பக்கத்துக்கு போக முடியாது; Buyer-ஆ இருந்தா Seller பக்கத்துக்கு போக முடியாது.`
+            `Account locked as ${roleUpper}! Sellers cannot switch to Buyer, and Buyers cannot switch to Seller.\n` +
+            `உங்க அக்கவுண்ட் ${roleUpper} role-ல லாக் ஆயிடுச்சு! Seller-ஆ இருந்தா Buyer பக்கத்துக்கு போக முடியாது; Buyer-ஆ இருந்தா Seller பக்கத்துக்கு போக முடியாது.`
         );
         return;
     }
@@ -574,13 +578,16 @@ function openAuthModal() {
     if (modal) {
         modal.classList.remove("hidden");
         selectRole(selectedRoleInModal || "seller");
-        resetOtpState("முதல்ல Send OTP அமுக்கி 6-டிஜிட் OTP-ஐ வெரிஃபை பண்ணுங்க.");
+        resetOtpState("Click Send OTP and verify the 6-digit code / முதல்ல Send OTP அமுக்கி 6-டிஜிட் OTP-ஐ வெரிஃபை பண்ணுங்க.");
     }
 }
 
 function closeAuthModal() {
     if (!currentUser || !karigarWallet.lockedRole || !isEmailOtpVerified) {
-        alert("முதல்ல லாகின் பண்ணி OTP அப்ரூவ் ஆனதுக்கு அப்புறம் தான் KarigarAI உள்ள போக முடியும்!");
+        alert(
+            "Please complete login and OTP verification first before entering KarigarAI.\n" +
+            "முதல்ல லாகின் பண்ணி OTP அப்ரூவ் ஆனதுக்கு அப்புறம் தான் KarigarAI உள்ள போக முடியும்!"
+        );
         const modal = document.getElementById("authModal");
         if (modal) modal.classList.remove("hidden");
         return;
@@ -593,7 +600,8 @@ function selectRole(role) {
     ensureBuyerAddressFieldInModal();
 
     if (karigarWallet.lockedRole && role !== karigarWallet.lockedRole) {
-        alert(`Role already locked as ${karigarWallet.lockedRole.toUpperCase()}.`);
+        const roleUpper = karigarWallet.lockedRole.toUpperCase();
+        alert(`Role already locked as ${roleUpper} / ${roleUpper} role-ல லாக் ஆயிடுச்சு.`);
         return;
     }
 
@@ -710,7 +718,7 @@ async function handleSellerAadhaarChange(event) {
     if (errorEl) errorEl.style.display = "none";
 
     if (!file.type.startsWith("image/")) {
-        showAadhaarError("Error: சரியான JPG அல்லது PNG ID/Aadhaar கார்டு போட்டோவை அப்லோட் பண்ணுங்க.");
+        showAadhaarError("Upload a clear JPG/PNG card image / சரியான JPG அல்லது PNG ID/Aadhaar கார்டு போட்டோவை அப்லோட் பண்ணுங்க.");
         event.target.value = "";
         return;
     }
@@ -719,7 +727,7 @@ async function handleSellerAadhaarChange(event) {
     if (selectedEl) {
         selectedEl.style.display = "block";
         selectedEl.style.color = "#8b6528";
-        selectedEl.innerHTML = "⏳ கார்டு தெளிவு, போட்டோ மற்றும் விவரங்கள் சரிபார்க்கப்படுது...";
+        selectedEl.innerHTML = "⏳ Verifying card clarity & details / கார்டு சரிபார்க்கப்படுது...";
     }
 
     try {
@@ -734,20 +742,20 @@ async function handleSellerAadhaarChange(event) {
 
         const sharpnessScore = checkImageSharpness(imgElem);
         if (sharpnessScore < 65) {
-            showAadhaarError("Error: போட்டோ மங்கலா இருக்கு. தெளிவான கார்டு போட்டோ போடுங்க.");
+            showAadhaarError("Image is blurry / போட்டோ மங்கலா இருக்கு. தெளிவான கார்டு போட்டோ போடுங்க.");
             event.target.value = "";
             return;
         }
 
         const hasClearFace = await checkCardFaceClear(imgElem);
         if (!hasClearFace) {
-            showAadhaarError("Error: கார்டுல இருக்குற போட்டோ தெளிவா இல்ல.");
+            showAadhaarError("Photo on card is not clear / கார்டுல இருக்குற போட்டோ தெளிவா இல்ல.");
             event.target.value = "";
             return;
         }
 
         if (typeof Tesseract === "undefined") {
-            showAadhaarError("Error: OCR சரிபார்ப்பு இயங்கல. பேஜை ரீஃப்ரெஷ் பண்ணி மறுபடியும் முயற்சி பண்ணுங்க.");
+            showAadhaarError("OCR unavailable / OCR சரிபார்ப்பு இயங்கல. ரீஃப்ரெஷ் பண்ணி முயற்சி பண்ணுங்க.");
             event.target.value = "";
             return;
         }
@@ -770,7 +778,7 @@ async function handleSellerAadhaarChange(event) {
             /\b[x*]{4}\s?[x*]{4}\s?\d{4}\b/i.test(rawText);
 
         if (!hasCardKeywords && !hasIdNumberPattern) {
-            showAadhaarError("Error: சாதாரண போட்டோ ஏத்துக்கப்படாது. சரியான ID / Aadhaar கார்டு போட்டோ போடுங்க.");
+            showAadhaarError("Invalid card photo / சாதாரண போட்டோ ஏத்துக்கப்படாது. சரியான ID / Aadhaar கார்டு போட்டோ போடுங்க.");
             event.target.value = "";
             return;
         }
@@ -784,7 +792,7 @@ async function handleSellerAadhaarChange(event) {
         }
     } catch (err) {
         console.error("ID verification error:", err);
-        showAadhaarError("Error: படத்தை படிக்க முடியல. சரியான கார்டு போட்டோ போடுங்க.");
+        showAadhaarError("Could not read image / படத்தை படிக்க முடியல. சரியான கார்டு போட்டோ போடுங்க.");
         event.target.value = "";
     }
 }
@@ -800,13 +808,13 @@ async function sendEmailOtp() {
     const userName = nameInput ? nameInput.value.trim() : "KarigarAI User";
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        alert("முதல்ல சரியான ஈமெயில் ஐடி போடுங்க.");
+        alert("Enter a valid email address first / முதல்ல சரியான ஈமெயில் ஐடி போடுங்க.");
         if (contactInput) contactInput.focus();
         return;
     }
 
     if (!GOOGLE_OTP_SCRIPT_URL) {
-        alert("Google Apps Script Web App URL இல்லை.");
+        alert("Google Apps Script Web App URL missing.");
         return;
     }
 
@@ -821,7 +829,7 @@ async function sendEmailOtp() {
     }
     if (statusText) {
         statusText.style.color = "#6b7280";
-        statusText.innerText = email + "-க்கு 6-டிஜிட் OTP அனுப்பப்படுது...";
+        statusText.innerText = "Sending 6-digit OTP to " + email + " / OTP அனுப்பப்படுது...";
     }
 
     try {
@@ -855,14 +863,14 @@ async function sendEmailOtp() {
         if (otpRow) otpRow.style.display = "flex";
         if (statusText) {
             statusText.style.color = "#166534";
-            statusText.innerText = "✓ " + email + "-க்கு OTP அனுப்பியாச்சு. 6-டிஜிட் கோடை போட்டு Verify OTP அமுக்குங்க.";
+            statusText.innerText = "✓ OTP sent to " + email + " / OTP அனுப்பியாச்சு. Verify OTP அமுக்குங்க.";
         }
         if (sendBtn) sendBtn.innerText = "Resend OTP";
     } catch (error) {
         console.error("OTP send error:", error);
         if (statusText) {
             statusText.style.color = "#dc2626";
-            statusText.innerText = "OTP அனுப்ப முடியல: " + error.message;
+            statusText.innerText = "OTP error / OTP அனுப்ப முடியல: " + error.message;
         }
         if (sendBtn) sendBtn.innerText = "Send OTP";
     } finally {
@@ -877,7 +885,7 @@ function verifyEmailOtp() {
     const enteredOtp = otpInput ? otpInput.value.trim() : "";
 
     if (!generatedEmailOtp) {
-        alert("முதல்ல 'Send OTP' பட்டனை அமுக்குங்க.");
+        alert("Click 'Send OTP' first / முதல்ல 'Send OTP' பட்டனை அமுக்குங்க.");
         return;
     }
 
@@ -885,7 +893,7 @@ function verifyEmailOtp() {
         isEmailOtpVerified = false;
         if (statusText) {
             statusText.style.color = "#dc2626";
-            statusText.innerText = "✗ OTP நேரம் முடிஞ்சிருச்சு. Resend OTP அமுக்குங்க.";
+            statusText.innerText = "✗ OTP expired / OTP நேரம் முடிஞ்சிருச்சு. Resend OTP அமுக்குங்க.";
         }
         return;
     }
@@ -895,13 +903,13 @@ function verifyEmailOtp() {
         lastOtpEmail = contactInput ? contactInput.value.trim().toLowerCase() : lastOtpEmail;
         if (statusText) {
             statusText.style.color = "#166534";
-            statusText.innerText = "✓ OTP அப்ரூவ் ஆயிடுச்சு! இப்ப உள்ள போகலாம்.";
+            statusText.innerText = "✓ OTP Approved! / OTP அப்ரூவ் ஆயிடுச்சு! இப்ப உள்ள போகலாம்.";
         }
     } else {
         isEmailOtpVerified = false;
         if (statusText) {
             statusText.style.color = "#dc2626";
-            statusText.innerText = "✗ தப்பான 6-டிஜிட் OTP. சரியான கோடை போடுங்க.";
+            statusText.innerText = "✗ Invalid 6-digit OTP / தப்பான OTP. சரியான கோடை போடுங்க.";
         }
     }
 }
@@ -917,7 +925,7 @@ async function handleGoogleAuthUser(user) {
     if (contactInput) contactInput.value = email;
 
     if (!email) {
-        alert("Google அக்கவுண்ட் ஈமெயில் கிடைக்கல. ஈமெயில் போடுங்க.");
+        alert("Google email not found / Google ஈமெயில் கிடைக்கல.");
         return;
     }
 
@@ -925,7 +933,7 @@ async function handleGoogleAuthUser(user) {
     const statusText = document.getElementById("otpStatusText");
     if (statusText) {
         statusText.style.color = "#8b6528";
-        statusText.innerText = email + "-க்கு OTP அனுப்பப்படுது...";
+        statusText.innerText = "Sending OTP to " + email + " / OTP அனுப்பப்படுது...";
     }
 
     await sendEmailOtp();
@@ -935,7 +943,7 @@ async function handleGoogleAuthUser(user) {
 
 async function loginWithGoogle() {
     if (typeof firebase === "undefined" || !firebase.apps.length) {
-        alert("Firebase SDK இன்னும் லோட் ஆகல. இன்டர்நெட் செக் பண்ணுங்க.");
+        alert("Firebase SDK not initialized / Firebase இன்னும் லோட் ஆகல.");
         return;
     }
 
@@ -963,7 +971,8 @@ function quickLogin(role) {
     ensureBuyerAddressFieldInModal();
 
     if (karigarWallet.lockedRole && role !== karigarWallet.lockedRole) {
-        alert(`Role already locked as ${karigarWallet.lockedRole.toUpperCase()}.`);
+        const roleUpper = karigarWallet.lockedRole.toUpperCase();
+        alert(`Role already locked as ${roleUpper} / ${roleUpper} role-ல லாக் ஆயிடுச்சு.`);
         return;
     }
 
@@ -985,7 +994,10 @@ function quickLogin(role) {
 
     const emailVal = contactInput ? contactInput.value.trim() : "";
     if (!isEmailOtpVerified || lastOtpEmail !== emailVal.toLowerCase()) {
-        alert("முதல்ல 'Send OTP' அமுக்கி OTP வெரிஃபை பண்ணுங்க—OTP அப்ரூவ் ஆனாதான் உள்ள போக முடியும்.");
+        alert(
+            "Please click 'Send OTP' and verify the 6-digit OTP first.\n" +
+            "முதல்ல 'Send OTP' அமுக்கி OTP வெரிஃபை பண்ணுங்க—OTP அப்ரூவ் ஆனாதான் உள்ள போக முடியும்."
+        );
         sendEmailOtp();
         return;
     }
@@ -993,7 +1005,10 @@ function quickLogin(role) {
     if (role === "buyer") {
         const addrVal = addrInput ? addrInput.value.trim() : "";
         if (!addrVal) {
-            alert("Buyer லாகின்-க்கு Delivery Address கட்டாயம் போடணும்.");
+            alert(
+                "Delivery Address is required for Buyer login.\n" +
+                "Buyer லாகின்-க்கு Delivery Address கட்டாயம் போடணும்."
+            );
             return;
         }
         applyUserLogin(role, nameInput.value.trim(), emailVal, addrVal);
@@ -1019,12 +1034,12 @@ function handleAuthSubmit(event) {
     const normalizedEmail = contact.toLowerCase();
 
     if (!name) {
-        alert("உங்க பேரை போடுங்க.");
+        alert("Please enter your name / உங்க பேரை போடுங்க.");
         return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
-        alert("சரியான ஈமெயில் ஐடி போட்டு OTP வெரிஃபை பண்ணுங்க.");
+        alert("Please enter a valid email address and verify OTP / சரியான ஈமெயில் ஐடி போட்டு OTP வெரிஃபை பண்ணுங்க.");
         return;
     }
 
@@ -1033,7 +1048,10 @@ function handleAuthSubmit(event) {
             isEmailOtpVerified = true;
             lastOtpEmail = normalizedEmail;
         } else {
-            alert("முதல்ல 'Send OTP' அமுக்கி OTP அப்ரூவ் பண்ணுங்க. OTP அப்ரூவ் ஆனாதான் உள்ள போக முடியும்!");
+            alert(
+                "Please click 'Send OTP' and verify the OTP before entering.\n" +
+                "முதல்ல 'Send OTP' அமுக்கி OTP அப்ரூவ் பண்ணுங்க. OTP அப்ரூவ் ஆனாதான் உள்ள போக முடியும்!"
+            );
             return;
         }
     }
@@ -1041,7 +1059,10 @@ function handleAuthSubmit(event) {
     const effectiveRole = karigarWallet.lockedRole || selectedRoleInModal;
 
     if (effectiveRole === "seller" && !isSellerAadhaarValid) {
-        alert("Error: Seller-ஆ உள்ள போக சரியான ID / Aadhaar கார்டு போட்டோ கட்டாயம் அப்லோட் பண்ணணும்.");
+        alert(
+            "Please upload a valid ID / Aadhaar card photo to enter as Seller.\n" +
+            "Seller-ஆ உள்ள போக சரியான ID / Aadhaar கார்டு போட்டோ கட்டாயம் அப்லோட் பண்ணணும்."
+        );
         return;
     }
 
@@ -1049,7 +1070,10 @@ function handleAuthSubmit(event) {
     if (effectiveRole === "buyer") {
         deliveryAddress = addrInput ? addrInput.value.trim() : "";
         if (!deliveryAddress) {
-            alert("Buyer-ஆ உள்ள போக Delivery Address கட்டாயம் போடணும்.");
+            alert(
+                "Delivery Address is required to enter as Buyer.\n" +
+                "Buyer-ஆ உள்ள போக Delivery Address கட்டாயம் போடணும்."
+            );
             if (addrInput) addrInput.focus();
             return;
         }
@@ -1079,7 +1103,7 @@ function applyUserLogin(role, name, contact, deliveryAddress = "") {
     const roleName = finalRole === "seller" ? "Artisan / Seller" : "Buyer / Retailer";
     alert(
         `Welcome, ${name}!\n\n` +
-        `OTP Approved · ${roleName} லாக் ஆயிடுச்சு.`
+        `OTP Approved · ${roleName} locked / லாக் ஆயிடுச்சு.`
     );
 }
 
@@ -1370,11 +1394,11 @@ function confirmKarigarRecharge() {
     const input = document.getElementById("karigarUtrInput");
     const utr = (input ? input.value : "").trim();
     if (!/^\d{12}$/.test(utr)) {
-        alert("சரியான 12-டிஜிட் UPI UTR / Reference நம்பர் போடுங்க.");
+        alert("Enter a valid 12-digit UTR / சரியான 12-டிஜிட் UPI UTR நம்பர் போடுங்க.");
         return;
     }
     if (karigarWallet.usedUtrs.includes(utr)) {
-        alert("இந்த 12-டிஜிட் UTR நம்பர் ஏற்கனவே பயன்படுத்தியாச்சு.");
+        alert("UTR already used / இந்த 12-டிஜிட் UTR நம்பர் ஏற்கனவே பயன்படுத்தியாச்சு.");
         return;
     }
 
@@ -1383,7 +1407,143 @@ function confirmKarigarRecharge() {
     if (input) input.value = "";
     saveKarigarWalletState();
     closeKarigarRechargeModal();
-    alert(`₹${karigarSelectedTopup.toLocaleString("en-IN")} Commission Wallet-ல சேர்த்தாச்சு!`);
+    alert(`₹${karigarSelectedTopup.toLocaleString("en-IN")} added to Commission Wallet / வாலட்ல சேர்த்தாச்சு!`);
+}
+
+
+/* ================= BUYER GPAY + COD OTP + DELIVERY QR UNLOCK ================= */
+
+function getOrderTotalAmount() {
+    const priceStr = document.getElementById("orderProductPrice")?.value || "0";
+    const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
+    const unitPrice = Number(String(priceStr).replace(/[^\d.]/g, "")) || 0;
+    return unitPrice * qty;
+}
+
+function renderBuyerPaymentUI() {
+    const formEl = document.querySelector("#orderModal .auth-form");
+    if (!formEl) return;
+
+    let payBox = document.getElementById("buyerPaymentFlowBox");
+    if (!payBox) {
+        payBox = document.createElement("div");
+        payBox.id = "buyerPaymentFlowBox";
+        payBox.style.cssText =
+            "margin-top:14px;padding:14px;border-radius:12px;" +
+            "background:#f9fafb;border:1px solid #e5e7eb;text-align:left;";
+        const submitBtn = formEl.querySelector("button[type='submit']");
+        formEl.insertBefore(payBox, submitBtn);
+    }
+
+    const totalAmt = getOrderTotalAmount();
+    const targetUpi = sellerPayoutUpi || KARIGAR_UPI_ID;
+    const upiUri = `upi://pay?pa=${encodeURIComponent(targetUpi)}&pn=${encodeURIComponent("KarigarAI Seller")}&am=${totalAmt}&cu=INR&tn=${encodeURIComponent("KarigarAI Order")}`;
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiUri)}`;
+
+    if (!activeCodDeliveryOtp) {
+        activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    payBox.innerHTML = `
+        <div style="font-size:12px;font-weight:700;margin-bottom:8px;">
+            Select Payment Method / பேமெண்ட் முறையைத் தேர்ந்தெடுக்கவும் (Total: ₹${totalAmt.toLocaleString("en-IN")})
+        </div>
+
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <button
+                type="button"
+                onclick="setBuyerPaymentMode('gpay')"
+                style="flex:1;padding:9px;border-radius:8px;font-weight:700;cursor:pointer;border:1px solid ${activeBuyerPaymentMode === "gpay" ? "#166534" : "#d1d5db"};background:${activeBuyerPaymentMode === "gpay" ? "#dcfce7" : "#fff"};color:${activeBuyerPaymentMode === "gpay" ? "#166534" : "#374151"};"
+            >
+                Pay via GPay
+            </button>
+            <button
+                type="button"
+                onclick="setBuyerPaymentMode('cod')"
+                style="flex:1;padding:9px;border-radius:8px;font-weight:700;cursor:pointer;border:1px solid ${activeBuyerPaymentMode === "cod" ? "#92400e" : "#d1d5db"};background:${activeBuyerPaymentMode === "cod" ? "#fef3c7" : "#fff"};color:${activeBuyerPaymentMode === "cod" ? "#92400e" : "#374151"};"
+            >
+                Cash on Delivery (COD)
+            </button>
+        </div>
+
+        ${activeBuyerPaymentMode === "gpay" ? `
+            <div style="text-align:center;background:#fff;padding:12px;border-radius:10px;border:1px solid #e5e7eb;">
+                <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Scan or Open GPay (₹${totalAmt.toLocaleString("en-IN")})</div>
+                <img src="${qrSrc}" alt="GPay QR Code" style="width:140px;height:140px;border-radius:8px;">
+                <div style="font-size:12px;margin-top:6px;">UPI ID: <strong>${targetUpi}</strong></div>
+                <a
+                    href="${upiUri}"
+                    style="display:inline-block;margin-top:8px;padding:8px 14px;background:#1a73e8;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:700;"
+                >
+                    Open GPay Now
+                </a>
+            </div>
+        ` : `
+            <div style="background:#fff;padding:12px;border-radius:10px;border:1px solid #fde68a;">
+                <div style="font-size:12px;color:#4b5563;">Buyer Delivery OTP (Tell this OTP to Delivery Partner):</div>
+                <div style="font-size:22px;font-weight:800;letter-spacing:4px;color:#111827;margin:6px 0;">${activeCodDeliveryOtp}</div>
+
+                <label style="display:block;font-size:12px;font-weight:700;margin-top:8px;">
+                    Delivery Partner OTP Entry (To Open QR Code):
+                </label>
+                <div style="display:flex;gap:8px;margin-top:6px;">
+                    <input
+                        type="text"
+                        id="deliveryPartnerOtpInput"
+                        maxlength="4"
+                        inputmode="numeric"
+                        placeholder="Enter 4-digit OTP"
+                        style="flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-weight:700;letter-spacing:2px;"
+                    >
+                    <button
+                        type="button"
+                        onclick="verifyCodDeliveryOtpAndOpenQr()"
+                        style="padding:8px 12px;border:none;border-radius:8px;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;"
+                    >
+                        Unlock QR
+                    </button>
+                </div>
+
+                ${isCodQrUnlockedByOtp ? `
+                    <div style="margin-top:12px;padding-top:12px;border-top:1px dashed #d1d5db;text-align:center;">
+                        <div style="font-size:12px;font-weight:700;color:#166534;margin-bottom:6px;">
+                            OTP Verified — QR Code Unlocked! Buyer can scan &amp; pay ₹${totalAmt.toLocaleString("en-IN")}
+                        </div>
+                        <img src="${qrSrc}" alt="COD Payment QR" style="width:140px;height:140px;border-radius:8px;">
+                        <div style="font-size:12px;margin-top:6px;">UPI ID: <strong>${targetUpi}</strong></div>
+                    </div>
+                ` : `
+                    <div style="margin-top:8px;font-size:12px;color:#b45309;">
+                        OTP verify aanathukku apram thaan QR code open aagum.
+                    </div>
+                `}
+            </div>
+        `}
+    `;
+}
+
+function setBuyerPaymentMode(mode) {
+    activeBuyerPaymentMode = mode === "cod" ? "cod" : "gpay";
+    if (activeBuyerPaymentMode === "cod") {
+        activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+        isCodQrUnlockedByOtp = false;
+    }
+    renderBuyerPaymentUI();
+}
+
+function verifyCodDeliveryOtpAndOpenQr() {
+    const inputEl = document.getElementById("deliveryPartnerOtpInput");
+    const entered = (inputEl ? inputEl.value : "").trim();
+    if (!entered || entered !== activeCodDeliveryOtp) {
+        alert(
+            "Invalid Delivery OTP! Buyer solra 4-digit OTP-a correct-a podunga.\n" +
+            "தப்பான OTP! Buyer சொல்லுற சரியான 4-டிஜிட் OTP-ஐ போடுங்க."
+        );
+        return;
+    }
+    isCodQrUnlockedByOtp = true;
+    renderBuyerPaymentUI();
+    alert("OTP Verified! QR Code open aagiduchu—buyer scan panni pay pannalaam.");
 }
 
 
@@ -1579,6 +1739,10 @@ function filterBuyerProducts() {
 }
 
 function orderProduct(name, price) {
+    activeBuyerPaymentMode = "gpay";
+    activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+    isCodQrUnlockedByOtp = false;
+
     const modal = document.getElementById("orderModal");
     const nameInput = document.getElementById("orderProductName");
     const priceInput = document.getElementById("orderProductPrice");
@@ -1587,33 +1751,18 @@ function orderProduct(name, price) {
 
     if (nameInput) nameInput.value = name;
     if (priceInput) priceInput.value = price;
-    if (qtyInput) qtyInput.value = "1";
+    if (qtyInput) {
+        qtyInput.value = "1";
+        if (!qtyInput.dataset.qrBound) {
+            qtyInput.dataset.qrBound = "1";
+            qtyInput.addEventListener("input", () => renderBuyerPaymentUI());
+        }
+    }
     if (addrInput && currentUser && currentUser.deliveryAddress && !addrInput.value) {
         addrInput.value = currentUser.deliveryAddress;
     }
 
-    // Show Seller's QR inside Order Modal so Buyer can pay Seller directly
-    const formEl = document.querySelector("#orderModal .auth-form");
-    if (formEl) {
-        let qrBox = document.getElementById("buyerOrderSellerQrBox");
-        if (!qrBox) {
-            qrBox = document.createElement("div");
-            qrBox.id = "buyerOrderSellerQrBox";
-            qrBox.style.cssText = "margin-top:12px;padding:12px;border-radius:10px;background:#f9fafb;border:1px solid #e5e7eb;text-align:center;";
-            formEl.insertBefore(qrBox, formEl.querySelector("button[type='submit']"));
-        }
-
-        const unitPrice = Number(String(price).replace(/[^\d.]/g, "")) || 0;
-        const targetSellerUpi = sellerPayoutUpi || KARIGAR_UPI_ID;
-        const payUri = `upi://pay?pa=${encodeURIComponent(targetSellerUpi)}&pn=${encodeURIComponent("KarigarAI Seller")}&am=${unitPrice}&cu=INR`;
-        const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(payUri)}`;
-
-        qrBox.innerHTML = `
-            <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Seller QR (Scan & Pay Seller Directly)</div>
-            <img src="${qrImgSrc}" alt="Seller QR Code" style="width:130px;height:130px;border-radius:8px;">
-            <div style="font-size:12px;margin-top:6px;">UPI ID: <strong>${targetSellerUpi}</strong></div>
-        `;
-    }
+    renderBuyerPaymentUI();
 
     if (modal) modal.classList.remove("hidden");
 }
@@ -1625,14 +1774,22 @@ function closeOrderModal() {
 
 function handleOrderSubmit(event) {
     event.preventDefault();
+
+    if (activeBuyerPaymentMode === "cod" && !isCodQrUnlockedByOtp) {
+        alert(
+            "Please share the OTP with the delivery partner and unlock the QR code first.\n" +
+            "முதல்ல Delivery Partner-கிட்ட OTP சொல்லி QR Code-ஐ Unlock பண்ணுங்க."
+        );
+        return;
+    }
+
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
     const address = (document.getElementById("orderAddress")?.value || "").trim() || (currentUser && currentUser.deliveryAddress) || "";
     const buyerName = (currentUser && currentUser.name) || "Buyer";
 
-    const unitPrice = Number(String(price).replace(/[^\d.]/g, "")) || 0;
-    const totalOrderValue = unitPrice * qty;
+    const totalOrderValue = getOrderTotalAmount();
     if (totalOrderValue > 0) {
         karigarWallet.pendingOrderPrice = totalOrderValue;
     }
@@ -1642,7 +1799,7 @@ function handleOrderSubmit(event) {
         if (karigarWallet.walletBalance < commissionDue) {
             alert(
                 `Order #${karigarWallet.completedSellerOrders + 1} (₹${totalOrderValue.toLocaleString("en-IN")}) ` +
-                `-க்கு ₹${commissionDue.toLocaleString("en-IN")} (2% கமிஷன்) வேணும். மேல வலது மூலையில ரீசார்ஜ் பண்ணுங்க.`
+                `requires ₹${commissionDue.toLocaleString("en-IN")} (2% commission) / ₹${commissionDue.toLocaleString("en-IN")} (2% கமிஷன்) வேணும். மேல வலது மூலையில ரீசார்ஜ் பண்ணுங்க.`
             );
             openKarigarRechargeModal(commissionDue);
             return;
@@ -1666,19 +1823,19 @@ function handleOrderSubmit(event) {
     karigarWallet.completedSellerOrders += 1;
     saveKarigarWalletState();
 
+    const modeLabel = activeBuyerPaymentMode === "cod" ? "COD + QR" : "GPay";
     addSellerNotification(
-        `New Order: ${name} (${qty} pcs)`,
+        `New Order (${modeLabel}): ${name} (${qty} pcs)`,
         `Ordered by ${buyerName} at ${price} each · Ship to: ${address}`
     );
 
     closeOrderModal();
 
     alert(
-        `🎉 Order Placed Successfully!\n\n` +
+        `🎉 Order Placed Successfully! / ஆர்டர் வெற்றிகரமாக முடிஞ்சிருச்சு!\n\n` +
         `Item: ${name} (Qty: ${qty})\n` +
-        `Price: ${price} each\n` +
-        `Shipping to: ${address}\n\n` +
-        `Seller QR வழியா பணம் அனுப்பி ஆர்டரை உறுதி செய்யலாம்.`
+        `Mode: ${modeLabel}\n` +
+        `Shipping to: ${address}`
     );
 }
 
@@ -1695,7 +1852,7 @@ function hideAllWorkspaces() {
 
 function openWorkspace(id) {
     if (!currentUser || currentUser.role !== "seller") {
-        alert("உங்க அக்கவுண்ட் Buyer Mode-ல லாக் ஆயிருக்கு. Seller AI tools திறக்க முடியாது.");
+        alert("Account locked to Buyer Mode / உங்க அக்கவுண்ட் Buyer Mode-ல லாக் ஆயிருக்கு. Seller AI tools திறக்க முடியாது.");
         return;
     }
 
