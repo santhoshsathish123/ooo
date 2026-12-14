@@ -27,9 +27,10 @@ const KARIGAR_UPI_ID = "santhosh220508@fam";
 const KARIGAR_UPI_NAME = "KarigarAI";
 const KARIGAR_FREE_ORDERS = 9;
 const KARIGAR_COMMISSION_RATE = 0.02;
-const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v5";
-const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V5:";
+const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v6";
+const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V6:";
 const SELLER_PAYOUT_QR_KEY = "karigar_seller_payout_upi_v1";
+const VERIFIED_EMAILS_KEY = "karigar_verified_emails_v1";
 
 let generatedEmailOtp = null;
 let otpExpiryTime = 0;
@@ -40,6 +41,28 @@ let isSellerAadhaarValid = false;
 let activeBuyerPaymentMode = "gpay"; // "gpay" or "cod"
 let activeCodDeliveryOtp = null;
 let isCodQrUnlockedByOtp = false;
+
+let verifiedEmailsList = [];
+try {
+    const savedEmails = localStorage.getItem(VERIFIED_EMAILS_KEY);
+    if (savedEmails) verifiedEmailsList = JSON.parse(savedEmails);
+} catch (e) {}
+
+function isEmailAlreadyVerified(email) {
+    if (!email) return false;
+    return verifiedEmailsList.includes(email.trim().toLowerCase());
+}
+
+function markEmailAsVerified(email) {
+    if (!email) return;
+    const clean = email.trim().toLowerCase();
+    if (!verifiedEmailsList.includes(clean)) {
+        verifiedEmailsList.push(clean);
+        try {
+            localStorage.setItem(VERIFIED_EMAILS_KEY, JSON.stringify(verifiedEmailsList));
+        } catch (e) {}
+    }
+}
 
 function loadKarigarWalletState() {
     const fallback = {
@@ -80,7 +103,7 @@ function saveKarigarWalletState() {
     renderKarigarTopRightBox();
 }
 
-// First launch always requires login + OTP approval before entering
+// First launch always requires login + OTP approval (or already verified email on repeat login)
 let currentUser = null;
 
 let customSellerProducts = [];
@@ -509,7 +532,7 @@ function handleBulkOrderSubmit(event) {
 }
 
 
-/* ================= USER AUTH, STRICT EMAIL OTP, ADDRESS & ROLE LOCK ================= */
+/* ================= USER AUTH, SMART OTP, ADDRESS & ROLE LOCK ================= */
 
 let selectedRoleInModal = "seller";
 
@@ -578,15 +601,15 @@ function openAuthModal() {
     if (modal) {
         modal.classList.remove("hidden");
         selectRole(selectedRoleInModal || "seller");
-        resetOtpState("Click Send OTP and verify the 6-digit code / முதல்ல Send OTP அமுக்கி 6-டிஜிட் OTP-ஐ வெரிஃபை பண்ணுங்க.");
+        resetOtpState("First time login: click Send OTP. Repeat login with verified email skips OTP / முதல் தடவைக்கு OTP; அடுத்த தடவை கேட்காது.");
     }
 }
 
 function closeAuthModal() {
     if (!currentUser || !karigarWallet.lockedRole || !isEmailOtpVerified) {
         alert(
-            "Please complete login and OTP verification first before entering KarigarAI.\n" +
-            "முதல்ல லாகின் பண்ணி OTP அப்ரூவ் ஆனதுக்கு அப்புறம் தான் KarigarAI உள்ள போக முடியும்!"
+            "Please complete login first before entering KarigarAI.\n" +
+            "முதல்ல லாகின் ஆனதுக்கு அப்புறம் தான் KarigarAI உள்ள போக முடியும்!"
         );
         const modal = document.getElementById("authModal");
         if (modal) modal.classList.remove("hidden");
@@ -900,7 +923,9 @@ function verifyEmailOtp() {
 
     if (enteredOtp === generatedEmailOtp) {
         isEmailOtpVerified = true;
-        lastOtpEmail = contactInput ? contactInput.value.trim().toLowerCase() : lastOtpEmail;
+        const currentEmail = contactInput ? contactInput.value.trim().toLowerCase() : lastOtpEmail;
+        lastOtpEmail = currentEmail;
+        if (currentEmail) markEmailAsVerified(currentEmail);
         if (statusText) {
             statusText.style.color = "#166534";
             statusText.innerText = "✓ OTP Approved! / OTP அப்ரூவ் ஆயிடுச்சு! இப்ப உள்ள போகலாம்.";
@@ -926,6 +951,21 @@ async function handleGoogleAuthUser(user) {
 
     if (!email) {
         alert("Google email not found / Google ஈமெயில் கிடைக்கல.");
+        return;
+    }
+
+    if (isEmailAlreadyVerified(email)) {
+        isEmailOtpVerified = true;
+        lastOtpEmail = email.toLowerCase();
+        const addrInput = document.getElementById("buyerDeliveryAddressInput");
+        const addrVal = addrInput ? addrInput.value.trim() : "";
+        if (selectedRoleInModal === "buyer" && !addrVal) {
+            alert("Delivery Address is required for Buyer / Buyer-க்கு Delivery Address போடுங்க.");
+            return;
+        }
+        applyUserLogin(selectedRoleInModal, displayName, email, addrVal);
+        const modal = document.getElementById("authModal");
+        if (modal) modal.classList.add("hidden");
         return;
     }
 
@@ -992,23 +1032,25 @@ function quickLogin(role) {
         }
     }
 
-    const emailVal = contactInput ? contactInput.value.trim() : "";
-    if (!isEmailOtpVerified || lastOtpEmail !== emailVal.toLowerCase()) {
+    const emailVal = (contactInput ? contactInput.value.trim() : "");
+    const alreadyVerified = isEmailAlreadyVerified(emailVal);
+
+    if (!alreadyVerified && (!isEmailOtpVerified || lastOtpEmail !== emailVal.toLowerCase())) {
         alert(
-            "Please click 'Send OTP' and verify the 6-digit OTP first.\n" +
-            "முதல்ல 'Send OTP' அமுக்கி OTP வெரிஃபை பண்ணுங்க—OTP அப்ரூவ் ஆனாதான் உள்ள போக முடியும்."
+            "First time login: click 'Send OTP' and verify the 6-digit OTP.\n" +
+            "முதல் தடவை லாகின்: 'Send OTP' அமுக்கி OTP வெரிஃபை பண்ணுங்க (அடுத்த தடவை OTP கேட்காது)."
         );
         sendEmailOtp();
         return;
     }
 
+    isEmailOtpVerified = true;
+    lastOtpEmail = emailVal.toLowerCase();
+
     if (role === "buyer") {
         const addrVal = addrInput ? addrInput.value.trim() : "";
         if (!addrVal) {
-            alert(
-                "Delivery Address is required for Buyer login.\n" +
-                "Buyer லாகின்-க்கு Delivery Address கட்டாயம் போடணும்."
-            );
+            alert("Delivery Address is required for Buyer / Buyer லாகின்-க்கு Delivery Address போடுங்க.");
             return;
         }
         applyUserLogin(role, nameInput.value.trim(), emailVal, addrVal);
@@ -1039,29 +1081,39 @@ function handleAuthSubmit(event) {
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
-        alert("Please enter a valid email address and verify OTP / சரியான ஈமெயில் ஐடி போட்டு OTP வெரிஃபை பண்ணுங்க.");
+        alert("Please enter a valid email address / சரியான ஈமெயில் ஐடி போடுங்க.");
         return;
     }
 
-    if (!isEmailOtpVerified || normalizedEmail !== lastOtpEmail) {
-        if (generatedEmailOtp && otpInput && otpInput.value.trim() === generatedEmailOtp && Date.now() <= otpExpiryTime) {
-            isEmailOtpVerified = true;
-            lastOtpEmail = normalizedEmail;
+    const alreadyVerified = isEmailAlreadyVerified(normalizedEmail);
+
+    if (!alreadyVerified) {
+        if (!isEmailOtpVerified || normalizedEmail !== lastOtpEmail) {
+            if (generatedEmailOtp && otpInput && otpInput.value.trim() === generatedEmailOtp && Date.now() <= otpExpiryTime) {
+                isEmailOtpVerified = true;
+                lastOtpEmail = normalizedEmail;
+                markEmailAsVerified(normalizedEmail);
+            } else {
+                alert(
+                    "Please click 'Send OTP' and verify the OTP for first-time login.\n" +
+                    "முதல் தடவை லாகினுக்கு 'Send OTP' அமுக்கி OTP வெரிஃபை பண்ணுங்க."
+                );
+                return;
+            }
         } else {
-            alert(
-                "Please click 'Send OTP' and verify the OTP before entering.\n" +
-                "முதல்ல 'Send OTP' அமுக்கி OTP அப்ரூவ் பண்ணுங்க. OTP அப்ரூவ் ஆனாதான் உள்ள போக முடியும்!"
-            );
-            return;
+            markEmailAsVerified(normalizedEmail);
         }
+    } else {
+        isEmailOtpVerified = true;
+        lastOtpEmail = normalizedEmail;
     }
 
     const effectiveRole = karigarWallet.lockedRole || selectedRoleInModal;
 
-    if (effectiveRole === "seller" && !isSellerAadhaarValid) {
+    if (effectiveRole === "seller" && !karigarWallet.lockedRole && !isSellerAadhaarValid) {
         alert(
             "Please upload a valid ID / Aadhaar card photo to enter as Seller.\n" +
-            "Seller-ஆ உள்ள போக சரியான ID / Aadhaar கார்டு போட்டோ கட்டாயம் அப்லோட் பண்ணணும்."
+            "Seller-ஆ உள்ள போக சரியான ID / Aadhaar கார்டு போட்டோ போடுங்க."
         );
         return;
     }
@@ -1072,7 +1124,7 @@ function handleAuthSubmit(event) {
         if (!deliveryAddress) {
             alert(
                 "Delivery Address is required to enter as Buyer.\n" +
-                "Buyer-ஆ உள்ள போக Delivery Address கட்டாயம் போடணும்."
+                "Buyer-ஆ உள்ள போக Delivery Address கட்டாயம் போடுங்க."
             );
             if (addrInput) addrInput.focus();
             return;
@@ -1090,6 +1142,7 @@ function applyUserLogin(role, name, contact, deliveryAddress = "") {
         karigarWallet.lockedRole = finalRole;
     }
 
+    isEmailOtpVerified = true;
     currentUser = {
         role: finalRole,
         name,
@@ -1103,7 +1156,7 @@ function applyUserLogin(role, name, contact, deliveryAddress = "") {
     const roleName = finalRole === "seller" ? "Artisan / Seller" : "Buyer / Retailer";
     alert(
         `Welcome, ${name}!\n\n` +
-        `OTP Approved · ${roleName} locked / லாக் ஆயிடுச்சு.`
+        `Logged in as ${roleName} (Role Locked / லாக் ஆயிடுச்சு).`
     );
 }
 
@@ -1660,7 +1713,7 @@ function publishSellerProduct() {
     const rawDesc = (descElem && descElem.value.trim()) || "Handmade · Eco-friendly · Artisan Made";
     const priceText = (priceElem && priceElem.innerText) || "₹1,250";
     const numericPrice = Number(priceText.replace(/[^\d]/g, "")) || 1250;
-    const userStock = Math.max(0, Number(stockElem && stockElem.value) || 0);
+    const userStock = Math.max(0, Number(stockElem && stockElem.value) || 1);
     const category = detectCraftCategory(rawName + " " + rawDesc);
 
     const newProduct = {
@@ -1678,11 +1731,19 @@ function publishSellerProduct() {
         localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
     } catch (e) {}
 
+    activeCategoryFilter = "all";
+    document.querySelectorAll(".category-pills .pill").forEach((p, idx) => {
+        if (idx === 0) p.classList.add("active");
+        else p.classList.remove("active");
+    });
+
     renderCustomProductsToBuyerGrid();
+    filterBuyerProducts();
 
     alert(
-        `🎉 Product Published Successfully!\n\n` +
-        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) is now live for Buyers in Available Handmade Crafts.`
+        `🎉 Product Published! / ப்ராடக்ட் பப்ளிஷ் ஆயிடுச்சு!\n\n` +
+        `"${newProduct.name}" (₹${newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) ` +
+        `Buyer side-ல Available Handmade Crafts-ல இப்போ தெரியும்.`
     );
 }
 
