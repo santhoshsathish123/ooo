@@ -1727,9 +1727,20 @@ function publishSellerProduct() {
     };
 
     customSellerProducts.unshift(newProduct);
-    try {
+       try {
         localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
-    } catch (e) {}
+    } catch (e) {
+        const lightweightProducts = customSellerProducts.map(item => ({
+            ...item,
+            image: null
+        }));
+        try {
+            localStorage.setItem("karigar_custom_products", JSON.stringify(lightweightProducts));
+        } catch (innerErr) {
+            console.warn("Storage full:", innerErr);
+        }
+    }
+
 
     activeCategoryFilter = "all";
     document.querySelectorAll(".category-pills .pill").forEach((p, idx) => {
