@@ -22,6 +22,14 @@ if (typeof firebase !== "undefined" && !firebase.apps.length) {
 // Google Apps Script Web App URL for 6-Digit Email OTP (New Deployment)
 const GOOGLE_OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxPTmVFLmHt3gDOkSfT37CN3H9pXsrHmRObuBy-NcdSehFOVL__rR7g4NIib8__UBnA/exec";
 
+// Commission & UPI Scanner Config (First 9 orders free; Order 10+ is uncapped 2% of product price)
+const KARIGAR_UPI_ID = "santhosh220508@fam";
+const KARIGAR_UPI_NAME = "KarigarAI";
+const KARIGAR_FREE_ORDERS = 9;
+const KARIGAR_COMMISSION_RATE = 0.02;
+const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v1";
+const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE:";
+
 let generatedEmailOtp = null;
 let otpExpiryTime = 0;
 let isEmailOtpVerified = false;
@@ -50,7 +58,54 @@ function markEmailAsVerified(email) {
     }
 }
 
-// Global User State (null until user logs in)
+function loadKarigarWalletState() {
+    const fallback = {
+        lockedRole: null,
+        completedSellerOrders: 0,
+        walletBalance: 0,
+        usedUtrs: [],
+        pendingOrderPrice: 1250
+    };
+
+    try {
+        const saved = localStorage.getItem(KARIGAR_WALLET_KEY);
+        if (saved) return { ...fallback, ...JSON.parse(saved) };
+    } catch (e) {}
+
+    try {
+        if (typeof window.name === "string" && window.name.startsWith(KARIGAR_WIN_PREFIX)) {
+            return { ...fallback, ...JSON.parse(window.name.slice(KARIGAR_WIN_PREFIX.length)) };
+        }
+    } catch (e) {}
+
+    return fallback;
+}
+
+let karigarWallet = loadKarigarWalletState();
+let karigarSelectedTopup = 200;
+let karigarNeededTopup = 200;
+
+function saveKarigarWalletState() {
+    const raw = JSON.stringify(karigarWallet);
+    try { localStorage.setItem(KARIGAR_WALLET_KEY, raw); } catch (e) {}
+    try { window.name = KARIGAR_WIN_PREFIX + raw; } catch (e) {}
+    renderKarigarTopRightBox();
+}
+
+function persistAllAppState() {
+    try {
+        if (currentUser) {
+            localStorage.setItem("karigar_user", JSON.stringify(currentUser));
+        }
+        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+        localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
+        localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
+        localStorage.setItem("karigar_seller_notifications", JSON.stringify(sellerNotifications));
+    } catch (e) {}
+    saveKarigarWalletState();
+}
+
+// Global User State (restored from storage/window.name if previously logged in)
 let currentUser = null;
 
 let customSellerProducts = [];
@@ -194,6 +249,14 @@ try {
     console.warn("localStorage init error:", e);
 }
 
+if (!currentUser && karigarWallet.lockedRole) {
+    currentUser = {
+        role: karigarWallet.lockedRole,
+        name: karigarWallet.lockedRole === "seller" ? "Artisan" : "Buyer",
+        contact: ""
+    };
+}
+
 
 /* ================= SELLER ORDER NOTIFICATIONS (READ / UNREAD) ================= */
 
@@ -228,14 +291,14 @@ function setNotificationFilter(filterType, buttonElem) {
 
 function toggleNotificationReadState(notifId) {
     sellerNotifications = sellerNotifications.map(n =>
-        n.id === notifId ? Object.assign({}, n, { read: !n.read }) : n
+        n.id === notifId ? { ...n, read: !n.read } : n
     );
     saveSellerNotifications();
     renderSellerNotifications();
 }
 
 function markAllNotificationsRead() {
-    sellerNotifications = sellerNotifications.map(n => Object.assign({}, n, { read: true }));
+    sellerNotifications = sellerNotifications.map(n => ({ ...n, read: true }));
     saveSellerNotifications();
     renderSellerNotifications();
 }
@@ -243,15 +306,12 @@ function markAllNotificationsRead() {
 function renderSellerNotifications() {
     const listEl = document.getElementById("sellerNotificationsList");
     const badgeEl = document.getElementById("sellerUnreadBadge");
+    if (!listEl) return;
 
     const unreadCount = sellerNotifications.filter(n => !n.read).length;
     if (badgeEl) {
         badgeEl.innerText = `${unreadCount} Unread`;
-        badgeEl.style.background = unreadCount > 0 ? "#fef6e7" : "#f3f4f6";
-        badgeEl.style.color = unreadCount > 0 ? "#8b6528" : "#6b7280";
     }
-
-    if (!listEl) return;
 
     const filtered = sellerNotifications.filter(n => {
         if (activeNotificationFilter === "unread") return !n.read;
@@ -260,135 +320,83 @@ function renderSellerNotifications() {
     });
 
     if (filtered.length === 0) {
-        listEl.innerHTML = `
-            <p style="padding: 14px; border: 1px dashed var(--border); border-radius: 12px; color: var(--text-light); font-size: 13px; text-align: center;">
-                ${activeNotificationFilter === "unread"
-                    ? "No unread order notifications."
-                    : activeNotificationFilter === "read"
-                        ? "No read order notifications yet."
-                        : "No order notifications yet. When a buyer orders a product, it will appear here."}
-            </p>
-        `;
+        listEl.innerHTML = `<p style="margin: 8px 0 0; color: #6b7280; font-size: 13px;">No notifications in this view.</p>`;
         return;
     }
 
     listEl.innerHTML = filtered.map(n => `
-        <div style="border: 1px solid ${n.read ? "var(--border)" : "#d99b3d"}; background: ${n.read ? "#fcfbf8" : "#fffdf7"}; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: ${n.read ? "#f9fafb" : "#fffbeb"}; border: 1px solid ${n.read ? "#e5e7eb" : "#f59e0b"};">
             <div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <span style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: ${n.read ? "#e5e7eb" : "#dcfce7"}; color: ${n.read ? "#4b5563" : "#166534"};">${n.read ? "READ" : "UNREAD"}</span>
-                    <strong style="font-size: 13.5px;">${n.title}</strong>
-                    <span style="font-size: 11px; color: var(--text-light);">${n.time}</span>
-                </div>
-                <div style="font-size: 12.5px; color: var(--text-light); margin-top: 4px;">${n.detail}</div>
+                <strong style="font-size: 14px;">${n.title}</strong>
+                <div style="font-size: 12px; color: #4b5563; margin-top: 2px;">${n.detail} · ${n.time}</div>
             </div>
-            <button type="button" class="switch-role-btn" onclick="toggleNotificationReadState('${n.id}')">
+            <button type="button" onclick="toggleNotificationReadState('${n.id}')" style="padding: 6px 10px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;">
                 ${n.read ? "Mark Unread" : "Mark Read"}
             </button>
         </div>
     `).join("");
 }
 
-
-/* ================= BULK ORDERS (SELLER & BUYER) ================= */
-
-function syncBulkSettingsUI() {
-    const moqInput = document.getElementById("sellerBulkMoqInput");
-    const leadInput = document.getElementById("sellerBulkLeadInput");
-    const moqDisplay = document.getElementById("sellerBulkMoqDisplay");
-    const leadDisplay = document.getElementById("sellerBulkLeadDisplay");
-
-    if (moqInput) moqInput.value = sellerBulkSettings.moq;
-    if (leadInput) leadInput.value = sellerBulkSettings.leadDays;
-    if (moqDisplay) moqDisplay.innerText = `${sellerBulkSettings.moq} pcs`;
-    if (leadDisplay) leadDisplay.innerText = `Estimated lead time: ${sellerBulkSettings.leadDays} days for wholesale orders.`;
-
-    const bMoq = document.getElementById("clusterMoqBamboo");
-    const bLead = document.getElementById("clusterLeadBamboo");
-    const tMoq = document.getElementById("clusterMoqTextile");
-    const tLead = document.getElementById("clusterLeadTextile");
-    const pMoq = document.getElementById("clusterMoqPottery");
-    const pLead = document.getElementById("clusterLeadPottery");
-
-    if (bMoq) bMoq.innerText = `${sellerBulkSettings.moq} pcs`;
-    if (bLead) bLead.innerText = `${sellerBulkSettings.leadDays} days`;
-    if (tMoq) tMoq.innerText = `${Math.max(1, Math.round(sellerBulkSettings.moq / 2))} pcs`;
-    if (tLead) tLead.innerText = `${sellerBulkSettings.leadDays + 3} days`;
-    if (pMoq) pMoq.innerText = `${sellerBulkSettings.moq * 2} pcs`;
-    if (pLead) pLead.innerText = `${Math.max(1, sellerBulkSettings.leadDays - 2)} days`;
-}
-
 function saveSellerBulkSettings() {
-    const moq = Math.max(1, Number(document.getElementById("sellerBulkMoqInput")?.value) || 20);
-    const leadDays = Math.max(1, Number(document.getElementById("sellerBulkLeadInput")?.value) || 7);
-
-    sellerBulkSettings = { moq, leadDays };
+    const moqVal = Math.max(1, Number(document.getElementById("sellerBulkMoqInput")?.value) || 20);
+    const leadVal = Math.max(1, Number(document.getElementById("sellerBulkLeadInput")?.value) || 7);
+    sellerBulkSettings = { moq: moqVal, leadDays: leadVal };
     try {
         localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
     } catch (e) {}
-
-    syncBulkSettingsUI();
-    alert(`✓ Bulk order terms updated: Min ${moq} pcs · ${leadDays} days lead time.`);
+    renderSellerBulkOrders();
 }
 
-function renderSellerBulkOrders() {
-    syncBulkSettingsUI();
-
-    const listEl = document.getElementById("sellerBulkRequestsList");
-    const totalEl = document.getElementById("bulkRequestsCount");
-    const acceptedEl = document.getElementById("bulkAcceptedCount");
-    const pendingEl = document.getElementById("bulkPendingCount");
-
-    const acceptedCount = bulkOrdersList.filter(item => item.status === "Accepted").length;
-    const pendingCount = bulkOrdersList.filter(item => item.status === "Pending").length;
-
-    if (totalEl) totalEl.innerText = String(bulkOrdersList.length);
-    if (acceptedEl) acceptedEl.innerText = String(acceptedCount);
-    if (pendingEl) pendingEl.innerText = String(pendingCount);
-
-    if (!listEl) return;
-
-    if (bulkOrdersList.length === 0) {
-        listEl.innerHTML = `
-            <p style="padding: 20px; border: 1px dashed var(--border); border-radius: 12px; color: var(--text-light); font-size: 13px; text-align: center;">
-                No incoming bulk order requests yet. Buyer bulk quote inquiries will appear here.
-            </p>
-        `;
-        return;
-    }
-
-    listEl.innerHTML = bulkOrdersList.map(req => `
-        <div style="border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: #fcfbf8; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
-            <div>
-                <strong>${req.target}</strong> · <span style="font-size: 12px; color: var(--text-light);">Qty: <strong>${req.qty} pcs</strong> · Buyer: ${req.buyerName}</span>
-                <div style="font-size: 12px; color: var(--text-light); margin-top: 4px;">${req.notes}</div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: ${req.status === "Accepted" ? "#dcfce7" : req.status === "Declined" ? "#fee2e2" : "#fef6e7"}; color: ${req.status === "Accepted" ? "#166534" : req.status === "Declined" ? "#991b1b" : "#8b6528"};">${req.status}</span>
-                <button type="button" class="buy-btn" onclick="updateBulkRequestStatus('${req.id}', 'Accepted')">Accept</button>
-                <button type="button" class="switch-role-btn" onclick="updateBulkRequestStatus('${req.id}', 'Declined')">Decline</button>
-            </div>
-        </div>
-    `).join("");
-}
-
-function updateBulkRequestStatus(requestId, status) {
-    bulkOrdersList = bulkOrdersList.map(item => item.id === requestId ? Object.assign({}, item, { status }) : item);
+function updateBulkRequestStatus(reqId, nextStatus) {
+    bulkOrdersList = bulkOrdersList.map(item =>
+        item.id === reqId ? { ...item, status: nextStatus } : item
+    );
     try {
         localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
     } catch (e) {}
     renderSellerBulkOrders();
 }
 
-function openBulkOrderModal(targetLabel) {
+function renderSellerBulkOrders() {
+    const moqDisplay = document.getElementById("sellerBulkMoqDisplay");
+    const leadDisplay = document.getElementById("sellerBulkLeadDisplay");
+    const countEl = document.getElementById("bulkRequestsCount");
+    const accEl = document.getElementById("bulkAcceptedCount");
+    const pendEl = document.getElementById("bulkPendingCount");
+    const listEl = document.getElementById("sellerBulkRequestsList");
+
+    if (moqDisplay) moqDisplay.innerText = `${sellerBulkSettings.moq} pcs`;
+    if (leadDisplay) leadDisplay.innerText = `Estimated lead time: ${sellerBulkSettings.leadDays} days for wholesale orders.`;
+
+    const accepted = bulkOrdersList.filter(r => r.status === "Accepted").length;
+    const pending = bulkOrdersList.filter(r => r.status !== "Accepted").length;
+    if (countEl) countEl.innerText = String(bulkOrdersList.length);
+    if (accEl) accEl.innerText = String(accepted);
+    if (pendEl) pendEl.innerText = String(pending);
+
+    if (!listEl) return;
+    if (bulkOrdersList.length === 0) {
+        listEl.innerHTML = `<p style="color: #6b7280; font-size: 13px;">No bulk requests yet.</p>`;
+        return;
+    }
+
+    listEl.innerHTML = bulkOrdersList.map(req => `
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff;">
+            <div>
+                <strong>${req.target} (${req.qty} pcs)</strong>
+                <div style="font-size: 12px; color: #4b5563;">Buyer: ${req.buyerName} · ${req.notes} · Status: <strong>${req.status}</strong></div>
+            </div>
+            <button type="button" onclick="updateBulkRequestStatus('${req.id}', 'Accepted')" style="padding: 7px 12px; border-radius: 8px; border: none; background: #166534; color: #fff; font-weight: 600; cursor: pointer;">
+                Accept
+            </button>
+        </div>
+    `).join("");
+}
+
+function openBulkOrderModal(targetName) {
     const modal = document.getElementById("bulkOrderModal");
     const targetInput = document.getElementById("bulkTargetName");
-    const qtyInput = document.getElementById("bulkQtyInput");
-    const notesInput = document.getElementById("bulkNotesInput");
-
-    if (targetInput) targetInput.value = targetLabel || "Bulk Craft Order";
-    if (qtyInput) qtyInput.value = String(sellerBulkSettings.moq || 20);
-    if (notesInput) notesInput.value = "";
+    if (targetInput) targetInput.value = targetName || "Custom Bulk Sourcing";
     if (modal) modal.classList.remove("hidden");
 }
 
@@ -435,7 +443,7 @@ function handleBulkOrderSubmit(event) {
 }
 
 
-/* ================= USER AUTH, EMAIL OTP & ROLE MANAGEMENT ================= */
+/* ================= USER AUTH, EMAIL OTP & ROLE LOCK MANAGEMENT ================= */
 
 let selectedRoleInModal = "seller";
 
@@ -458,6 +466,14 @@ function resetOtpState(message = "") {
 }
 
 function openAuthModal() {
+    if (karigarWallet.lockedRole) {
+        alert(
+            `Your account is permanently locked as ${karigarWallet.lockedRole.toUpperCase()}. ` +
+            `Sellers cannot switch to Buyer mode, and Buyers cannot switch to Seller mode.`
+        );
+        return;
+    }
+
     const modal = document.getElementById("authModal");
     if (modal) {
         modal.classList.remove("hidden");
@@ -476,6 +492,10 @@ function closeAuthModal() {
 }
 
 function selectRole(role) {
+    if (karigarWallet.lockedRole && role !== karigarWallet.lockedRole) {
+        return;
+    }
+
     selectedRoleInModal = role;
     const sellerCard = document.getElementById("roleCardSeller");
     const buyerCard = document.getElementById("roleCardBuyer");
@@ -841,6 +861,11 @@ async function loginWithGoogle() {
 }
 
 function quickLogin(role) {
+    if (karigarWallet.lockedRole && role !== karigarWallet.lockedRole) {
+        alert(`Account is permanently locked to ${karigarWallet.lockedRole.toUpperCase()} mode.`);
+        return;
+    }
+
     selectRole(role);
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
@@ -886,37 +911,54 @@ function handleAuthSubmit(event) {
         markEmailAsVerified(normalizedEmail);
     }
 
-    if (selectedRoleInModal === "seller" && !isSellerAadhaarValid) {
+    const effectiveRole = karigarWallet.lockedRole || selectedRoleInModal;
+
+    if (effectiveRole === "seller" && !karigarWallet.lockedRole && !isSellerAadhaarValid) {
         alert("Error: Please upload a clear, valid card image before entering as Seller.");
         return;
     }
 
-    applyUserLogin(selectedRoleInModal, name, contact);
+    applyUserLogin(effectiveRole, name, contact);
     closeAuthModal();
 }
 
 function applyUserLogin(role, name, contact) {
-    currentUser = { role, name, contact };
-    try {
-        localStorage.setItem("karigar_user", JSON.stringify(currentUser));
-    } catch (e) {}
+    const finalRole = karigarWallet.lockedRole || role;
+    if (!karigarWallet.lockedRole) {
+        karigarWallet.lockedRole = finalRole;
+    }
 
+    currentUser = { role: finalRole, name, contact };
+    persistAllAppState();
     updateUIRole();
 
-    const roleName = role === "seller" ? "Artisan / Seller" : "Buyer / Retailer";
+    const roleName = finalRole === "seller" ? "Artisan / Seller" : "Buyer / Retailer";
     alert(
         `Welcome, ${name}!\n\n` +
-        `Logged in as ${roleName}.\n` +
-        (role === "seller"
+        `Logged in as ${roleName} (Role Permanently Locked).\n` +
+        (finalRole === "seller"
             ? "Your AI Creator Studio, Pricing & Auto-Cataloger are ready."
             : "Available artisan products and direct maker orders are ready.")
     );
 }
 
 function updateUIRole() {
+    if (!currentUser && karigarWallet.lockedRole) {
+        currentUser = {
+            role: karigarWallet.lockedRole,
+            name: karigarWallet.lockedRole === "seller" ? "Artisan" : "Buyer",
+            contact: ""
+        };
+    }
+
     if (!currentUser) {
         openAuthModal();
         return;
+    }
+
+    if (karigarWallet.lockedRole && currentUser.role !== karigarWallet.lockedRole) {
+        currentUser.role = karigarWallet.lockedRole;
+        persistAllAppState();
     }
 
     const isSeller = currentUser.role === "seller";
@@ -937,15 +979,15 @@ function updateUIRole() {
     if (avatar) avatar.innerText = isSeller ? "A" : "B";
     if (userName) userName.innerText = isSeller ? "Artisan" : "Retailer";
     if (roleBadge) {
-        roleBadge.innerText = isSeller ? "Seller" : "Buyer";
+        roleBadge.innerText = isSeller ? "Seller (Locked)" : "Buyer (Locked)";
         roleBadge.style.color = isSeller ? "#8b6528" : "#2f6f4e";
     }
 
     if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
     if (notifText) {
         notifText.innerHTML = isSeller
-            ? `Logged in as <strong>${currentUser.name} (Seller Mode)</strong>. AI creator studio, dynamic pricing, and cataloger are active.`
-            : `Logged in as <strong>${currentUser.name} (Buyer Mode)</strong>. Showing available handmade crafts and direct artisan order options.`;
+            ? `Logged in as <strong>${currentUser.name} (Seller Locked)</strong>. AI creator studio, dynamic pricing, and cataloger are active.`
+            : `Logged in as <strong>${currentUser.name} (Buyer Locked)</strong>. Showing available handmade crafts and direct artisan order options.`;
     }
 
     if (heroBadge) {
@@ -1010,6 +1052,7 @@ function updateUIRole() {
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
     renderSellerNotifications();
+    renderKarigarTopRightBox();
 }
 
 function handleHeroAction() {
@@ -1025,6 +1068,176 @@ function handleHeroAction() {
             prodSec.scrollIntoView({ behavior: "smooth", block: "start" });
         }
     }
+}
+
+
+/* ================= TOP-RIGHT RECHARGE BOX + 9 FREE + UNCAPPED 2% COMMISSION ================= */
+
+function calcUncappedTwoPercent(price) {
+    const amt = Math.max(0, Number(price) || 0);
+    return Math.ceil(amt * KARIGAR_COMMISSION_RATE);
+}
+
+function ensureTopRightRechargeBox() {
+    const navRight = document.querySelector(".nav-right");
+    if (!navRight) return null;
+
+    let box = document.getElementById("karigarTopRechargeBox");
+    if (!box) {
+        box = document.createElement("button");
+        box.type = "button";
+        box.id = "karigarTopRechargeBox";
+        box.onclick = () => openKarigarRechargeModal();
+        box.style.cssText =
+            "padding:8px 12px;border-radius:10px;border:1px solid #d49b35;" +
+            "background:#fef7e8;color:#7c4a03;font-weight:700;font-size:12px;" +
+            "cursor:pointer;line-height:1.25;text-align:right;white-space:nowrap;";
+        navRight.insertBefore(box, navRight.firstChild);
+    }
+    return box;
+}
+
+function renderKarigarTopRightBox() {
+    const box = ensureTopRightRechargeBox();
+    if (!box) return;
+
+    const isSeller = currentUser && currentUser.role === "seller";
+    if (!isSeller) {
+        box.style.display = "none";
+        return;
+    }
+
+    box.style.display = "inline-block";
+    const freeLeft = Math.max(0, KARIGAR_FREE_ORDERS - karigarWallet.completedSellerOrders);
+    const nextFee = calcUncappedTwoPercent(karigarWallet.pendingOrderPrice);
+
+    if (karigarWallet.completedSellerOrders < KARIGAR_FREE_ORDERS) {
+        box.style.background = "#ecfdf5";
+        box.style.borderColor = "#10b981";
+        box.style.color = "#065f46";
+        box.innerHTML = `🎁 Free: ${freeLeft}/${KARIGAR_FREE_ORDERS} left<br><span style="font-size:11px;font-weight:600;">Wallet ₹${karigarWallet.walletBalance} · Top Up</span>`;
+        return;
+    }
+
+    const shortfall = Math.max(0, nextFee - karigarWallet.walletBalance);
+    if (shortfall > 0) {
+        box.style.background = "#fef2f2";
+        box.style.borderColor = "#dc2626";
+        box.style.color = "#991b1b";
+        box.innerHTML = `⚠️ Recharge ₹${shortfall}<br><span style="font-size:11px;font-weight:600;">Wallet ₹${karigarWallet.walletBalance} / Need ₹${nextFee}</span>`;
+    } else {
+        box.style.background = "#eff6ff";
+        box.style.borderColor = "#2563eb";
+        box.style.color = "#1e40af";
+        box.innerHTML = `💳 Wallet: ₹${karigarWallet.walletBalance}<br><span style="font-size:11px;font-weight:600;">2% Active · Recharge +</span>`;
+    }
+}
+
+function ensureKarigarRechargeModal() {
+    let modal = document.getElementById("karigarRechargeModal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "karigarRechargeModal";
+    modal.style.cssText =
+        "display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);" +
+        "z-index:9999;align-items:center;justify-content:center;padding:16px;";
+
+    modal.innerHTML = `
+        <div style="background:#fff;color:#111827;border-radius:14px;max-width:380px;width:100%;padding:20px;position:relative;box-shadow:0 20px 40px rgba(0,0,0,0.25);">
+            <button type="button" onclick="closeKarigarRechargeModal()" style="position:absolute;top:12px;right:14px;background:none;border:none;font-size:20px;cursor:pointer;">×</button>
+            <h3 style="margin:0 0 6px;">Recharge Commission Wallet</h3>
+            <p id="karigarRechargeInfo" style="margin:0 0 12px;font-size:13px;color:#4b5563;"></p>
+
+            <div id="karigarTopupPills" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
+
+            <div style="text-align:center;background:#f9fafb;padding:12px;border-radius:10px;margin-bottom:12px;">
+                <img id="karigarQrImg" alt="UPI Scanner" style="width:165px;height:165px;border-radius:8px;">
+                <div style="margin-top:8px;font-size:13px;">UPI ID: <strong>${KARIGAR_UPI_ID}</strong></div>
+                <a id="karigarUpiLink" href="#" style="display:inline-block;margin-top:8px;padding:7px 14px;background:#16a34a;color:#fff;border-radius:8px;text-decoration:none;font-size:12px;font-weight:700;">
+                    Open UPI App
+                </a>
+            </div>
+
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Enter 12-Digit UTR / Ref No.:</label>
+            <input type="text" id="karigarUtrInput" maxlength="12" placeholder="e.g., 435198274610" style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;margin-bottom:10px;box-sizing:border-box;">
+            <button type="button" onclick="confirmKarigarRecharge()" style="width:100%;padding:11px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">
+                Confirm Recharge (<span id="karigarConfirmAmt">₹200</span>)
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+    return modal;
+}
+
+function setKarigarTopupAmount(amt) {
+    karigarSelectedTopup = Math.max(1, Number(amt) || 100);
+    const confirmEl = document.getElementById("karigarConfirmAmt");
+    if (confirmEl) confirmEl.innerText = `₹${karigarSelectedTopup.toLocaleString("en-IN")}`;
+
+    const note = encodeURIComponent("KarigarAI Commission Wallet");
+    const uri = `upi://pay?pa=${KARIGAR_UPI_ID}&pn=${encodeURIComponent(KARIGAR_UPI_NAME)}&am=${karigarSelectedTopup}&cu=INR&tn=${note}`;
+    const img = document.getElementById("karigarQrImg");
+    const link = document.getElementById("karigarUpiLink");
+    if (img) img.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(uri)}`;
+    if (link) link.href = uri;
+}
+
+function openKarigarRechargeModal(requiredFee = null) {
+    const modal = ensureKarigarRechargeModal();
+    const fee = requiredFee !== null ? requiredFee : calcUncappedTwoPercent(karigarWallet.pendingOrderPrice);
+    const shortfall = Math.max(100, fee - karigarWallet.walletBalance);
+    karigarNeededTopup = shortfall;
+
+    const infoEl = document.getElementById("karigarRechargeInfo");
+    if (infoEl) {
+        infoEl.innerHTML =
+            `First 9 orders are 0% commission. From Order 10+, commission is <strong>2% of product price</strong> (uncapped). ` +
+            `Current wallet: <strong>₹${karigarWallet.walletBalance}</strong> · Needed for order: <strong>₹${fee}</strong>.`;
+    }
+
+    const pillsWrap = document.getElementById("karigarTopupPills");
+    if (pillsWrap) {
+        const presets = [shortfall, 200, 500, 1000, 2000].filter((v, i, arr) => v > 0 && arr.indexOf(v) === i);
+        pillsWrap.innerHTML = "";
+        presets.forEach(amt => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.innerText = `₹${amt.toLocaleString("en-IN")}`;
+            btn.style.cssText = "flex:1 1 60px;padding:7px;border:1px solid #d1d5db;border-radius:8px;background:#f9fafb;font-weight:700;cursor:pointer;";
+            btn.onclick = () => setKarigarTopupAmount(amt);
+            pillsWrap.appendChild(btn);
+        });
+    }
+
+    setKarigarTopupAmount(shortfall);
+    modal.style.display = "flex";
+}
+
+function closeKarigarRechargeModal() {
+    const modal = document.getElementById("karigarRechargeModal");
+    if (modal) modal.style.display = "none";
+}
+
+function confirmKarigarRecharge() {
+    const input = document.getElementById("karigarUtrInput");
+    const utr = (input ? input.value : "").trim();
+    if (!/^\d{12}$/.test(utr)) {
+        alert("Please enter a valid 12-digit UPI UTR / Reference number.");
+        return;
+    }
+    if (karigarWallet.usedUtrs.includes(utr)) {
+        alert("This 12-digit UTR number has already been used.");
+        return;
+    }
+
+    karigarWallet.walletBalance += karigarSelectedTopup;
+    karigarWallet.usedUtrs.push(utr);
+    if (input) input.value = "";
+    saveKarigarWalletState();
+    closeKarigarRechargeModal();
+    alert(`₹${karigarSelectedTopup.toLocaleString("en-IN")} added to your Commission Wallet!`);
 }
 
 
@@ -1245,6 +1458,25 @@ function handleOrderSubmit(event) {
     const address = document.getElementById("orderAddress")?.value || "";
     const buyerName = (currentUser && currentUser.name) || "Buyer";
 
+    const unitPrice = Number(String(price).replace(/[^\d.]/g, "")) || 0;
+    const totalOrderValue = unitPrice * qty;
+    if (totalOrderValue > 0) {
+        karigarWallet.pendingOrderPrice = totalOrderValue;
+    }
+
+    if (karigarWallet.completedSellerOrders >= KARIGAR_FREE_ORDERS) {
+        const commissionDue = calcUncappedTwoPercent(totalOrderValue);
+        if (karigarWallet.walletBalance < commissionDue) {
+            alert(
+                `Order #${karigarWallet.completedSellerOrders + 1} (₹${totalOrderValue.toLocaleString("en-IN")}) ` +
+                `requires ₹${commissionDue.toLocaleString("en-IN")} (2% commission). Please recharge your wallet.`
+            );
+            openKarigarRechargeModal(commissionDue);
+            return;
+        }
+        karigarWallet.walletBalance -= commissionDue;
+    }
+
     const targetProd = customSellerProducts.find(p => p.name === name);
     if (targetProd) {
         if (qty > targetProd.stock) {
@@ -1257,6 +1489,9 @@ function handleOrderSubmit(event) {
         } catch (e) {}
         renderCustomProductsToBuyerGrid();
     }
+
+    karigarWallet.completedSellerOrders += 1;
+    saveKarigarWalletState();
 
     addSellerNotification(
         `New Order: ${name} (${qty} pcs)`,
@@ -1287,8 +1522,7 @@ function hideAllWorkspaces() {
 
 function openWorkspace(id) {
     if (!currentUser || currentUser.role !== "seller") {
-        alert("Please switch to Seller Mode to use AI creator tools.");
-        openAuthModal();
+        alert("This account is locked to Buyer Mode. Seller AI tools are unavailable.");
         return;
     }
 
@@ -1369,7 +1603,6 @@ function previewImage(event) {
 
 /* ================= REAL CLIENT-SIDE AI IMAGE PROCESSING ================= */
 
-// Image Loader Helper
 function loadImageElement(src) {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -1380,7 +1613,6 @@ function loadImageElement(src) {
     });
 }
 
-// 1. Real AI Background Removal (Perimeter Color Sampling & Alpha Matting)
 function applyBackgroundRemoval(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -1444,7 +1676,6 @@ function applyBackgroundRemoval(imageElement) {
     return canvas.toDataURL("image/png");
 }
 
-// 2. Real Lighting Correction (Auto-levels, Brightness, Contrast & Artisan Vibrance)
 function applyLightingCorrection(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -1509,7 +1740,6 @@ function applyLightingCorrection(imageElement) {
     return canvas.toDataURL("image/png");
 }
 
-// 3. Real E-commerce Square Format (1000x1000 with Studio White Background)
 function applyEcommerceFormat(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -1542,18 +1772,19 @@ function applyEcommerceFormat(imageElement) {
     return canvas.toDataURL("image/png");
 }
 
-// Main AI Image Enhancer function
 async function enhanceImage() {
     const preview = document.getElementById("preview");
 
-    if (preview.classList.contains("hidden") || !preview.src) {
+    if (!preview || preview.classList.contains("hidden") || !preview.src) {
         alert("Please upload a product image first.");
         return;
     }
 
     const button = document.querySelector("#studio .primary-btn");
-    button.innerText = "✦ AI Enhancing...";
-    button.disabled = true;
+    if (button) {
+        button.innerText = "✦ AI Enhancing...";
+        button.disabled = true;
+    }
 
     const bgToggle = document.getElementById("bgRemovalToggle") || document.querySelectorAll("#studio .switch input")[0];
     const lightToggle = document.getElementById("lightingToggle") || document.querySelectorAll("#studio .switch input")[1];
@@ -1563,109 +1794,50 @@ async function enhanceImage() {
     const doLighting = lightToggle ? lightToggle.checked : true;
     const doEcommerce = ecomToggle ? ecomToggle.checked : true;
 
-    const completedSteps = [];
-
     try {
-        let currentSrc = originalPreviewSrc || preview.src;
-        let imgElem = await loadImageElement(currentSrc);
-
+        let workingSrc = originalPreviewSrc || preview.src;
         if (doBgRemoval) {
-            currentSrc = applyBackgroundRemoval(imgElem);
-            imgElem = await loadImageElement(currentSrc);
-            completedSteps.push("✓ Background removed");
+            const img1 = await loadImageElement(workingSrc);
+            workingSrc = applyBackgroundRemoval(img1);
         }
-
         if (doLighting) {
-            currentSrc = applyLightingCorrection(imgElem);
-            imgElem = await loadImageElement(currentSrc);
-            completedSteps.push("✓ Lighting corrected");
+            const img2 = await loadImageElement(workingSrc);
+            workingSrc = applyLightingCorrection(img2);
         }
-
         if (doEcommerce) {
-            currentSrc = applyEcommerceFormat(imgElem);
-            completedSteps.push("✓ E-commerce format optimized (1000×1000)");
+            const img3 = await loadImageElement(workingSrc);
+            workingSrc = applyEcommerceFormat(img3);
         }
-
-        preview.src = currentSrc;
-        currentProcessedImage = currentSrc;
-
-        button.innerText = "✓ AI Enhancement Complete";
-        button.disabled = false;
-
-        const summary = completedSteps.length > 0
-            ? completedSteps.join("\n")
-            : "No enhancements selected.";
-
-        setTimeout(() => {
-            alert(`AI enhancement completed!\n\n${summary}`);
-        }, 150);
-
+        currentProcessedImage = workingSrc;
+        preview.src = workingSrc;
     } catch (err) {
-        console.error("AI enhancement error:", err);
-        button.innerText = "✦ Enhance with AI";
-        button.disabled = false;
-        alert("AI enhancement notice: Partial processing applied. Your original image is preserved.");
+        console.error("Enhance error:", err);
+        alert("Could not enhance image. Please try another photo.");
+    } finally {
+        if (button) {
+            button.innerText = "✦ Enhance with AI";
+            button.disabled = false;
+        }
     }
 }
-
-
-/* ================= REAL CLIENT-SIDE TRANSLATION PIPELINE ================= */
 
 async function translateTextClientSide(text, targetLang, sourceLang = "auto") {
-    if (!text || !text.trim()) return text;
-    const clean = text.trim();
-    const tLang = (targetLang || "en").split("-")[0];
-    const sLang = (sourceLang || "en").split("-")[0];
-
-    if (tLang === sLang) return clean;
-
-    if (i18nCache[tLang] && i18nCache[tLang][clean]) {
-        return i18nCache[tLang][clean];
-    }
-
-    if (tLang === "en") {
-        for (const langKey of ["hi", "ta"]) {
-            const dict = i18nCache[langKey] || {};
-            for (const [enKey, val] of Object.entries(dict)) {
-                if (val === clean) return enKey;
-            }
-        }
-    }
-
+    if (!text) return "";
     try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
-
-        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${sLang}|${tLang}`;
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timeoutId);
-
-        if (res.ok) {
-            const data = await res.json();
-            const translated = data?.responseData?.translatedText;
-            if (translated && !translated.toLowerCase().includes("warning")) {
-                if (!i18nCache[tLang]) i18nCache[tLang] = {};
-                i18nCache[tLang][clean] = translated;
-                return translated;
-            }
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(text)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (Array.isArray(data) && Array.isArray(data[0])) {
+            return data[0].map(part => part[0]).join("");
         }
-    } catch (e) {
-        console.warn("Client translation lookup note:", e);
-    }
-
-    return clean;
+    } catch (e) {}
+    return text;
 }
 
-
-/* ================= VOICE INPUT (WEB SPEECH API) ================= */
-
 function startVoice() {
-    const SpeechRecognition =
-        window.SpeechRecognition ||
-        window.webkitSpeechRecognition;
-
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-        alert("Voice recognition is not supported in this browser.");
+        alert("Voice input is not supported in this browser.");
         return;
     }
 
@@ -1680,15 +1852,16 @@ function startVoice() {
     const button = document.querySelector(".mic-btn");
     const translatingIndicator = document.getElementById("voiceTranslatingState");
 
-    button.innerText = "●";
+    if (button) button.innerText = "●";
 
     recognition.start();
 
     recognition.onresult = async function(event) {
         const transcript = event.results[0][0].transcript;
 
-        document.getElementById("productDescription").value = transcript;
-        button.innerText = "🎙";
+        const descEl = document.getElementById("productDescription");
+        if (descEl) descEl.value = transcript;
+        if (button) button.innerText = "🎙";
 
         if (translatingIndicator) translatingIndicator.classList.remove("hidden");
 
@@ -1711,13 +1884,13 @@ function startVoice() {
     };
 
     recognition.onerror = function() {
-        button.innerText = "🎙";
+        if (button) button.innerText = "🎙";
         if (translatingIndicator) translatingIndicator.classList.add("hidden");
         alert("Voice input could not be detected. Please try again.");
     };
 
     recognition.onend = function() {
-        button.innerText = "🎙";
+        if (button) button.innerText = "🎙";
     };
 }
 
@@ -1744,7 +1917,7 @@ async function generateCatalog() {
     const hindi = document.getElementById("hindiDescription");
     const keywords = document.getElementById("keywordTags");
 
-    resultName.innerText = name;
+    if (resultName) resultName.innerText = name;
 
     let enName = name;
     let hiName = name;
@@ -1771,44 +1944,51 @@ async function generateCatalog() {
         }
     }
 
-    english.innerText =
-        `Discover our beautifully handcrafted ${enName}, ` +
-        `created by skilled Indian artisans using traditional ` +
-        `craftsmanship. ${enDesc || "Each piece is carefully made with attention to detail, making it unique and authentic."} ` +
-        `Perfect for customers who value traditional craftsmanship, ` +
-        `quality and sustainable handmade products.`;
-
-    hindi.innerText =
-        `यह सुंदर हस्तनिर्मित ${hiName} ` +
-        `कुशल भारतीय कारीगरों द्वारा पारंपरिक शिल्प कौशल से बनाया गया है। ` +
-        `${hiDesc || "हर उत्पाद को विशेष ध्यान और मेहनत से तैयार किया गया है।"} ` +
-        `यह उन ग्राहकों के लिए एक शानदार विकल्प है जो पारंपरिक कला और हस्तनिर्मित उत्पादों को पसंद करते हैं।`;
-
-    keywords.innerHTML = "";
-
-    const baseKeywords = ["Handmade", "Indian Craft", "Traditional", "Artisan Made", "Eco Friendly", "Handcrafted", "Made in India"];
-    const lowerName = name.toLowerCase();
-
-    if (lowerName.includes("bamboo") || lowerName.includes("basket") || lowerName.includes("बांस") || lowerName.includes("கூடை")) {
-        baseKeywords.unshift("Bamboo Craft", "Natural Fiber");
-    } else if (lowerName.includes("saree") || lowerName.includes("silk") || lowerName.includes("cotton") || lowerName.includes("साड़ी") || lowerName.includes("சேலை")) {
-        baseKeywords.unshift("Handloom Saree", "Traditional Weaving");
-    } else if (lowerName.includes("pot") || lowerName.includes("terracotta") || lowerName.includes("clay") || lowerName.includes("मिट्टी") || lowerName.includes("பானை")) {
-        baseKeywords.unshift("Terracotta Art", "Clay Pottery");
+    if (english) {
+        english.innerText =
+            `Discover our beautifully handcrafted ${enName}, ` +
+            `created by skilled Indian artisans using traditional ` +
+            `craftsmanship. ${enDesc || "Each piece is carefully made with attention to detail, making it unique and authentic."} ` +
+            `Perfect for customers who value traditional craftsmanship, ` +
+            `quality and sustainable handmade products.`;
     }
 
-    baseKeywords.forEach(keyword => {
-        const tag = document.createElement("span");
-        tag.innerText = keyword;
-        keywords.appendChild(tag);
-    });
+    if (hindi) {
+        hindi.innerText =
+            `यह सुंदर हस्तनिर्मित ${hiName} ` +
+            `कुशल भारतीय कारीगरों द्वारा पारंपरिक शिल्प कौशल से बनाया गया है। ` +
+            `${hiDesc || "हर उत्पाद को विशेष ध्यान और मेहनत से तैयार किया गया है।"} ` +
+            `यह उन ग्राहकों के लिए एक शानदार विकल्प है जो पारंपरिक कला और हस्तनिर्मित उत्पादों को पसंद करते हैं।`;
+    }
 
-    result.classList.remove("hidden");
+    if (keywords) {
+        keywords.innerHTML = "";
 
-    result.scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-    });
+        const baseKeywords = ["Handmade", "Indian Craft", "Traditional", "Artisan Made", "Eco Friendly", "Handcrafted", "Made in India"];
+        const lowerName = name.toLowerCase();
+
+        if (lowerName.includes("bamboo") || lowerName.includes("basket") || lowerName.includes("बांस") || lowerName.includes("கூடை")) {
+            baseKeywords.unshift("Bamboo Craft", "Natural Fiber");
+        } else if (lowerName.includes("saree") || lowerName.includes("silk") || lowerName.includes("cotton") || lowerName.includes("साड़ी") || lowerName.includes("சேலை")) {
+            baseKeywords.unshift("Handloom Saree", "Traditional Weaving");
+        } else if (lowerName.includes("pot") || lowerName.includes("terracotta") || lowerName.includes("clay") || lowerName.includes("मिट्टी") || lowerName.includes("பானை")) {
+            baseKeywords.unshift("Terracotta Art", "Clay Pottery");
+        }
+
+        baseKeywords.forEach(keyword => {
+            const tag = document.createElement("span");
+            tag.innerText = keyword;
+            keywords.appendChild(tag);
+        });
+    }
+
+    if (result) {
+        result.classList.remove("hidden");
+        result.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
+    }
 }
 
 
@@ -2008,6 +2188,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
     renderSellerNotifications();
+    renderKarigarTopRightBox();
 
     const searchInput = document.getElementById("buyerSearchInput");
     if (searchInput) {
@@ -2025,7 +2206,9 @@ window.addEventListener("click", function(event) {
     const authModal = document.getElementById("authModal");
     const orderModal = document.getElementById("orderModal");
     const bulkOrderModal = document.getElementById("bulkOrderModal");
+    const rechargeModal = document.getElementById("karigarRechargeModal");
     if (event.target === authModal) closeAuthModal();
     if (event.target === orderModal) closeOrderModal();
     if (event.target === bulkOrderModal) closeBulkOrderModal();
+    if (event.target === rechargeModal) closeKarigarRechargeModal();
 });
