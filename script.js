@@ -31,6 +31,7 @@ const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v6";
 const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V6:";
 const SELLER_PAYOUT_QR_KEY = "karigar_seller_payout_upi_v1";
 const VERIFIED_EMAILS_KEY = "karigar_verified_emails_v1";
+const CUSTOM_PRODUCTS_KEY = "karigar_custom_products";
 
 let generatedEmailOtp = null;
 let otpExpiryTime = 0;
@@ -50,7 +51,18 @@ try {
 
 function isEmailAlreadyVerified(email) {
     if (!email) return false;
-    return verifiedEmailsList.includes(email.trim().toLowerCase());
+    const clean = email.trim().toLowerCase();
+    if (verifiedEmailsList.includes(clean)) return true;
+
+    try {
+        const legacy = JSON.parse(localStorage.getItem("karigar_verified_emails") || "[]");
+        if (Array.isArray(legacy) && legacy.map(e => String(e).toLowerCase()).includes(clean)) {
+            markEmailAsVerified(clean);
+            return true;
+        }
+    } catch (e) {}
+
+    return false;
 }
 
 function markEmailAsVerified(email) {
@@ -117,6 +129,38 @@ let currentProcessedImage = null;
 let voiceTranslationData = { original: "", english: "", hindi: "" };
 let domTextNodes = [];
 let originalDomTexts = new Map();
+
+function readProductsFromStorage() {
+    try {
+        const savedProds = localStorage.getItem(CUSTOM_PRODUCTS_KEY);
+        if (savedProds) {
+            const parsed = JSON.parse(savedProds);
+            if (Array.isArray(parsed)) {
+                customSellerProducts = parsed;
+            }
+        }
+    } catch (e) {
+        console.warn("Read products storage error:", e);
+    }
+    return customSellerProducts;
+}
+
+function saveProductsToStorage() {
+    try {
+        localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(customSellerProducts));
+    } catch (e) {
+        const lightweightProducts = customSellerProducts.map(item => ({
+            ...item,
+            image: null
+        }));
+        try {
+            localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(lightweightProducts));
+            customSellerProducts = lightweightProducts;
+        } catch (innerErr) {
+            console.warn("Storage full:", innerErr);
+        }
+    }
+}
 
 // Built-in Comprehensive UI Translation Dictionaries (Instant & Offline-Safe)
 const UI_DICTIONARY = {
@@ -233,8 +277,7 @@ try {
     if (savedHi) Object.assign(i18nCache.hi, JSON.parse(savedHi));
     const savedTa = localStorage.getItem("karigar_i18n_ta");
     if (savedTa) Object.assign(i18nCache.ta, JSON.parse(savedTa));
-    const savedProds = localStorage.getItem("karigar_custom_products");
-    if (savedProds) customSellerProducts = JSON.parse(savedProds);
+    readProductsFromStorage();
     const savedBulkOrders = localStorage.getItem("karigar_bulk_orders");
     if (savedBulkOrders) bulkOrdersList = JSON.parse(savedBulkOrders);
     const savedBulkSettings = localStorage.getItem("karigar_bulk_settings");
@@ -250,7 +293,7 @@ function persistAllAppState() {
         if (currentUser) {
             localStorage.setItem("karigar_user", JSON.stringify(currentUser));
         }
-        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+        saveProductsToStorage();
         localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
         localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
         localStorage.setItem("karigar_seller_notifications", JSON.stringify(sellerNotifications));
@@ -262,7 +305,7 @@ function persistAllAppState() {
 }
 
 
-/* ================= SELLER PAYOUT QR BOX (BUYER SENDS MONEY TO SELLER) ================= */
+/* ================= SELLER PAYOUT QR BOX & LIVE SELLER INVENTORY ================= */
 
 function ensureSellerPayoutQrSection() {
     const sellerQuick = document.getElementById("sellerQuickActions");
@@ -310,7 +353,59 @@ function ensureSellerPayoutQrSection() {
     }
 
     renderSellerPayoutQrPreview();
+    ensureSellerPublishedProductsBox();
     return box;
+}
+
+function ensureSellerPublishedProductsBox() {
+    const sellerQuick = document.getElementById("sellerQuickActions");
+    if (!sellerQuick) return null;
+
+    let pubBox = document.getElementById("sellerPublishedProductsBox");
+    if (!pubBox) {
+        pubBox = document.createElement("div");
+        pubBox.id = "sellerPublishedProductsBox";
+        pubBox.className = "buyer-filter-card";
+        pubBox.style.cssText = "margin-top: 16px; margin-bottom: 24px;";
+        sellerQuick.appendChild(pubBox);
+    }
+
+    readProductsFromStorage();
+
+    if (!customSellerProducts || customSellerProducts.length === 0) {
+        pubBox.innerHTML = `
+            <strong>🛒 Published Products (Seller View)</strong>
+            <p style="margin:6px 0 0;font-size:13px;color:#6b7280;">No products published yet. Fill out the catalog/pricing details and click Publish Product.</p>
+        `;
+        return pubBox;
+    }
+
+    pubBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+            <strong>🛒 Published Products (${customSellerProducts.length} Live for Buyers)</strong>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
+            ${customSellerProducts.map(prod => {
+                const priceNum = Number(prod.price || 1250).toLocaleString("en-IN");
+                const stockNum = Math.max(0, Number(prod.stock ?? 0));
+                return `
+                    <div style="padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+                        <div>
+                            <div style="font-weight:700;font-size:14px;">${prod.name}</div>
+                            <div style="font-size:12px;color:#4b5563;margin-top:2px;">${prod.subtitle || "Handcrafted · Verified Artisan"}</div>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+                            <strong>₹${priceNum}</strong>
+                            <span>Stock: ${stockNum} pcs</span>
+                            <button type="button" onclick="deleteCustomProduct('${prod.id}')" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#f9fafb;cursor:pointer;">Remove</button>
+                        </div>
+                    </div>
+                `;
+            }).join("")}
+        </div>
+    `;
+
+    return pubBox;
 }
 
 function saveSellerPayoutUpi() {
@@ -954,7 +1049,7 @@ async function handleGoogleAuthUser(user) {
         return;
     }
 
-     if (isEmailAlreadyVerified(email)) {
+    if (isEmailAlreadyVerified(email)) {
         isEmailOtpVerified = true;
         lastOtpEmail = email.toLowerCase();
         const addrInput = document.getElementById("buyerDeliveryAddressInput");
@@ -975,7 +1070,6 @@ async function handleGoogleAuthUser(user) {
         statusText.style.color = "#8b6528";
         statusText.innerText = "Sending OTP to " + email + " / OTP அனுப்பப்படுது...";
     }
-
 
     await sendEmailOtp();
     const otpInput = document.getElementById("otpInput");
@@ -1601,7 +1695,7 @@ function verifyCodDeliveryOtpAndOpenQr() {
 }
 
 
-/* ================= BUYER SOURCING & ORDERING ================= */
+/* ================= BUYER & SELLER PRODUCT SYNC ================= */
 
 function detectCraftCategory(nameText) {
     const lower = (nameText || "").toLowerCase();
@@ -1631,21 +1725,23 @@ function detectCraftCategory(nameText) {
 }
 
 function deleteCustomProduct(productId) {
+    readProductsFromStorage();
     customSellerProducts = customSellerProducts.filter(item => item.id !== productId);
-    try {
-        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
-    } catch (e) {}
+    saveProductsToStorage();
     renderCustomProductsToBuyerGrid();
+    ensureSellerPublishedProductsBox();
 }
 
 function renderCustomProductsToBuyerGrid() {
-    const grid = document.getElementById("productsGrid");
+    readProductsFromStorage();
+
+    const grid = document.getElementById("productsGrid") || document.querySelector(".products-grid");
     const noResultsBox = document.getElementById("noSearchResultsBox");
     if (!grid) return;
 
     grid.innerHTML = "";
 
-    const isSeller = !currentUser || currentUser.role === "seller";
+    const isSeller = currentUser && currentUser.role === "seller";
 
     if (!customSellerProducts || customSellerProducts.length === 0) {
         if (noResultsBox) {
@@ -1705,6 +1801,8 @@ function renderCustomProductsToBuyerGrid() {
 }
 
 function publishSellerProduct() {
+    readProductsFromStorage();
+
     const nameElem = document.getElementById("productName");
     const descElem = document.getElementById("productDescription");
     const priceElem = document.getElementById("recommendedPrice");
@@ -1728,20 +1826,7 @@ function publishSellerProduct() {
     };
 
     customSellerProducts.unshift(newProduct);
-       try {
-        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
-    } catch (e) {
-        const lightweightProducts = customSellerProducts.map(item => ({
-            ...item,
-            image: null
-        }));
-        try {
-            localStorage.setItem("karigar_custom_products", JSON.stringify(lightweightProducts));
-        } catch (innerErr) {
-            console.warn("Storage full:", innerErr);
-        }
-    }
-
+    saveProductsToStorage();
 
     activeCategoryFilter = "all";
     document.querySelectorAll(".category-pills .pill").forEach((p, idx) => {
@@ -1749,13 +1834,14 @@ function publishSellerProduct() {
         else p.classList.remove("active");
     });
 
+    ensureSellerPublishedProductsBox();
     renderCustomProductsToBuyerGrid();
     filterBuyerProducts();
 
     alert(
         `🎉 Product Published! / ப்ராடக்ட் பப்ளிஷ் ஆயிடுச்சு!\n\n` +
         `"${newProduct.name}" (₹${newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) ` +
-        `Buyer side-ல Available Handmade Crafts-ல இப்போ தெரியும்.`
+        `is now shown on Seller side and live for Buyers in Available Handmade Crafts.`
     );
 }
 
@@ -1767,7 +1853,7 @@ function setCategoryFilter(category, buttonElement) {
 }
 
 function filterBuyerProducts() {
-    const grid = document.getElementById("productsGrid");
+    const grid = document.getElementById("productsGrid") || document.querySelector(".products-grid");
     const noResultsBox = document.getElementById("noSearchResultsBox");
     if (!grid) return;
 
@@ -1856,6 +1942,8 @@ function handleOrderSubmit(event) {
         return;
     }
 
+    readProductsFromStorage();
+
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
@@ -1887,10 +1975,9 @@ function handleOrderSubmit(event) {
             return;
         }
         targetProd.stock = Math.max(0, targetProd.stock - qty);
-        try {
-            localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
-        } catch (e) {}
+        saveProductsToStorage();
         renderCustomProductsToBuyerGrid();
+        ensureSellerPublishedProductsBox();
     }
 
     karigarWallet.completedSellerOrders += 1;
@@ -2576,6 +2663,7 @@ if (languageSelectElem) {
 /* ================= INITIALIZATION & EVENT LISTENERS ================= */
 
 document.addEventListener("DOMContentLoaded", async () => {
+    readProductsFromStorage();
     ensureBuyerAddressFieldInModal();
     ensureSellerPayoutQrSection();
 
