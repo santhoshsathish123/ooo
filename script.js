@@ -954,7 +954,7 @@ async function handleGoogleAuthUser(user) {
         return;
     }
 
-    if (isEmailAlreadyVerified(email)) {
+     if (isEmailAlreadyVerified(email)) {
         isEmailOtpVerified = true;
         lastOtpEmail = email.toLowerCase();
         const addrInput = document.getElementById("buyerDeliveryAddressInput");
@@ -975,6 +975,7 @@ async function handleGoogleAuthUser(user) {
         statusText.style.color = "#8b6528";
         statusText.innerText = "Sending OTP to " + email + " / OTP அனுப்பப்படுது...";
     }
+
 
     await sendEmailOtp();
     const otpInput = document.getElementById("otpInput");
