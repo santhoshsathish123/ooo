@@ -27,8 +27,8 @@ const KARIGAR_UPI_ID = "santhosh220508@fam";
 const KARIGAR_UPI_NAME = "KarigarAI";
 const KARIGAR_FREE_ORDERS = 9;
 const KARIGAR_COMMISSION_RATE = 0.02;
-const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v1";
-const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE:";
+const KARIGAR_WALLET_KEY = "karigar_wallet_lock_v2";
+const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V2:";
 
 let generatedEmailOtp = null;
 let otpExpiryTime = 0;
@@ -36,31 +36,9 @@ let isEmailOtpVerified = false;
 let lastOtpEmail = "";
 let isSellerAadhaarValid = false;
 
-let verifiedEmailsList = [];
-try {
-    const savedEmails = localStorage.getItem("karigar_verified_emails");
-    if (savedEmails) verifiedEmailsList = JSON.parse(savedEmails);
-} catch (e) {}
-
-function isEmailAlreadyVerified(email) {
-    if (!email) return false;
-    return verifiedEmailsList.includes(email.trim().toLowerCase());
-}
-
-function markEmailAsVerified(email) {
-    if (!email) return;
-    const clean = email.trim().toLowerCase();
-    if (!verifiedEmailsList.includes(clean)) {
-        verifiedEmailsList.push(clean);
-        try {
-            localStorage.setItem("karigar_verified_emails", JSON.stringify(verifiedEmailsList));
-        } catch (e) {}
-    }
-}
-
 function loadKarigarWalletState() {
     const fallback = {
-        lockedRole: null,
+        lockedRole: null, // "seller" or "buyer" once logged in
         completedSellerOrders: 0,
         walletBalance: 0,
         usedUtrs: [],
@@ -92,20 +70,7 @@ function saveKarigarWalletState() {
     renderKarigarTopRightBox();
 }
 
-function persistAllAppState() {
-    try {
-        if (currentUser) {
-            localStorage.setItem("karigar_user", JSON.stringify(currentUser));
-        }
-        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
-        localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
-        localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
-        localStorage.setItem("karigar_seller_notifications", JSON.stringify(sellerNotifications));
-    } catch (e) {}
-    saveKarigarWalletState();
-}
-
-// Global User State (restored from storage/window.name if previously logged in)
+// Global User State
 let currentUser = null;
 
 let customSellerProducts = [];
@@ -249,12 +214,29 @@ try {
     console.warn("localStorage init error:", e);
 }
 
-if (!currentUser && karigarWallet.lockedRole) {
+// Restore locked role across refresh / app re-entry
+if (karigarWallet.lockedRole) {
     currentUser = {
         role: karigarWallet.lockedRole,
-        name: karigarWallet.lockedRole === "seller" ? "Artisan" : "Buyer",
-        contact: ""
+        name: (currentUser && currentUser.name) || (karigarWallet.lockedRole === "seller" ? "Artisan" : "Buyer"),
+        contact: (currentUser && currentUser.contact) || "",
+        deliveryAddress: (currentUser && currentUser.deliveryAddress) || ""
     };
+} else {
+    currentUser = null;
+}
+
+function persistAllAppState() {
+    try {
+        if (currentUser) {
+            localStorage.setItem("karigar_user", JSON.stringify(currentUser));
+        }
+        localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+        localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
+        localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
+        localStorage.setItem("karigar_seller_notifications", JSON.stringify(sellerNotifications));
+    } catch (e) {}
+    saveKarigarWalletState();
 }
 
 
@@ -443,9 +425,40 @@ function handleBulkOrderSubmit(event) {
 }
 
 
-/* ================= USER AUTH, EMAIL OTP & ROLE LOCK MANAGEMENT ================= */
+/* ================= USER AUTH, STRICT EMAIL OTP, ADDRESS & ROLE LOCK ================= */
 
 let selectedRoleInModal = "seller";
+
+function ensureBuyerAddressFieldInModal() {
+    const submitBtn = document.getElementById("authSubmitBtn");
+    const form = document.querySelector("#authModal .auth-form");
+    if (!form || !submitBtn) return null;
+
+    let wrap = document.getElementById("buyerDeliveryAddressBlock");
+    if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.id = "buyerDeliveryAddressBlock";
+        wrap.style.cssText = "margin-top: 12px; text-align: left; display: none;";
+        wrap.innerHTML = `
+            <label for="buyerDeliveryAddressInput" style="display: block; margin-bottom: 6px;">
+                Delivery Address (Required for Buyer)
+            </label>
+            <textarea
+                id="buyerDeliveryAddressInput"
+                rows="2"
+                placeholder="Enter full delivery address, street, city, pincode..."
+                style="width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; box-sizing: border-box; font-family: inherit;"
+            ></textarea>
+        `;
+        form.insertBefore(wrap, submitBtn);
+    }
+
+    const inputEl = document.getElementById("buyerDeliveryAddressInput");
+    if (inputEl && currentUser && currentUser.deliveryAddress && !inputEl.value) {
+        inputEl.value = currentUser.deliveryAddress;
+    }
+    return wrap;
+}
 
 function resetOtpState(message = "") {
     generatedEmailOtp = null;
@@ -466,10 +479,12 @@ function resetOtpState(message = "") {
 }
 
 function openAuthModal() {
+    ensureBuyerAddressFieldInModal();
+
     if (karigarWallet.lockedRole) {
         alert(
-            `Your account is permanently locked as ${karigarWallet.lockedRole.toUpperCase()}. ` +
-            `Sellers cannot switch to Buyer mode, and Buyers cannot switch to Seller mode.`
+            `Account locked as ${karigarWallet.lockedRole.toUpperCase()}! ` +
+            `Seller cannot switch to Buyer, and Buyer cannot switch to Seller.`
         );
         return;
     }
@@ -477,14 +492,16 @@ function openAuthModal() {
     const modal = document.getElementById("authModal");
     if (modal) {
         modal.classList.remove("hidden");
-        selectRole((currentUser && currentUser.role) || "seller");
-        resetOtpState("");
+        selectRole(selectedRoleInModal || "seller");
+        resetOtpState("Send OTP to your email and verify before entering.");
     }
 }
 
 function closeAuthModal() {
-    if (!currentUser) {
-        alert("Please select your role and log in to continue.");
+    if (!currentUser || !karigarWallet.lockedRole) {
+        alert("First login aagunga! Login panni OTP approve aanathukku apram thaan KarigarAI ulla poga mudiyum.");
+        const modal = document.getElementById("authModal");
+        if (modal) modal.classList.remove("hidden");
         return;
     }
     const modal = document.getElementById("authModal");
@@ -492,7 +509,10 @@ function closeAuthModal() {
 }
 
 function selectRole(role) {
+    ensureBuyerAddressFieldInModal();
+
     if (karigarWallet.lockedRole && role !== karigarWallet.lockedRole) {
+        alert(`Role already locked to ${karigarWallet.lockedRole.toUpperCase()}.`);
         return;
     }
 
@@ -502,11 +522,13 @@ function selectRole(role) {
     const submitBtn = document.getElementById("authSubmitBtn");
     const nameInput = document.getElementById("authUserName");
     const aadhaarBlock = document.getElementById("sellerAadhaarBlock");
+    const buyerAddrBlock = document.getElementById("buyerDeliveryAddressBlock");
 
     if (role === "seller") {
         if (sellerCard) sellerCard.classList.add("active");
         if (buyerCard) buyerCard.classList.remove("active");
         if (aadhaarBlock) aadhaarBlock.classList.remove("hidden");
+        if (buyerAddrBlock) buyerAddrBlock.style.display = "none";
         if (submitBtn) submitBtn.innerText = "✦ Enter KarigarAI as Seller";
         if (nameInput && (!nameInput.value || nameInput.value.includes("Buyer") || nameInput.value.includes("Retailer"))) {
             nameInput.value = "Ramesh Kumar (Artisan)";
@@ -515,6 +537,7 @@ function selectRole(role) {
         if (buyerCard) buyerCard.classList.add("active");
         if (sellerCard) sellerCard.classList.remove("active");
         if (aadhaarBlock) aadhaarBlock.classList.add("hidden");
+        if (buyerAddrBlock) buyerAddrBlock.style.display = "block";
         if (submitBtn) submitBtn.innerText = "🛍 Enter KarigarAI as Buyer";
         if (nameInput && (!nameInput.value || nameInput.value.includes("Artisan"))) {
             nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
@@ -606,7 +629,7 @@ async function handleSellerAadhaarChange(event) {
     if (errorEl) errorEl.style.display = "none";
 
     if (!file.type.startsWith("image/")) {
-        showAadhaarError("Error: Please upload a clear JPG or PNG image of a valid ID card.");
+        showAadhaarError("Error: Please upload a clear JPG or PNG image of a valid card.");
         event.target.value = "";
         return;
     }
@@ -642,29 +665,33 @@ async function handleSellerAadhaarChange(event) {
             return;
         }
 
-        if (typeof Tesseract !== "undefined") {
-            const ocrResult = await Tesseract.recognize(dataUrl, "eng");
-            const rawText = (ocrResult.data.text || "").toLowerCase();
+        if (typeof Tesseract === "undefined") {
+            showAadhaarError("Error: OCR verification engine unavailable. Please reload and try again.");
+            event.target.value = "";
+            return;
+        }
 
-            const hasCardKeywords =
-                rawText.includes("government of india") ||
-                rawText.includes("unique identification") ||
-                rawText.includes("aadhaar") ||
-                rawText.includes("aadhar") ||
-                rawText.includes("dob") ||
-                rawText.includes("year of birth") ||
-                rawText.includes("male") ||
-                rawText.includes("female");
+        const ocrResult = await Tesseract.recognize(dataUrl, "eng");
+        const rawText = (ocrResult.data.text || "").toLowerCase();
 
-            const hasIdNumberPattern =
-                /\b\d{4}\s?\d{4}\s?\d{4}\b/.test(rawText) ||
-                /\b[x*]{4}\s?[x*]{4}\s?\d{4}\b/i.test(rawText);
+        const hasCardKeywords =
+            rawText.includes("government of india") ||
+            rawText.includes("unique identification") ||
+            rawText.includes("aadhaar") ||
+            rawText.includes("aadhar") ||
+            rawText.includes("dob") ||
+            rawText.includes("year of birth") ||
+            rawText.includes("male") ||
+            rawText.includes("female");
 
-            if (!hasCardKeywords && !hasIdNumberPattern) {
-                showAadhaarError("Error: Invalid image. Upload a valid card.");
-                event.target.value = "";
-                return;
-            }
+        const hasIdNumberPattern =
+            /\b\d{4}\s?\d{4}\s?\d{4}\b/.test(rawText) ||
+            /\b[x*]{4}\s?[x*]{4}\s?\d{4}\b/i.test(rawText);
+
+        if (!hasCardKeywords && !hasIdNumberPattern) {
+            showAadhaarError("Error: Invalid card photo. Random photo accepted aagaathu—valid ID/Aadhaar card upload pannunga.");
+            event.target.value = "";
+            return;
         }
 
         isSellerAadhaarValid = true;
@@ -747,7 +774,7 @@ async function sendEmailOtp() {
         if (otpRow) otpRow.style.display = "flex";
         if (statusText) {
             statusText.style.color = "#166534";
-            statusText.innerText = "✓ 6-digit OTP sent to " + email + " (check Spam/Inbox, valid 5 mins).";
+            statusText.innerText = "✓ 6-digit OTP sent to " + email + ". Enter OTP and click Verify OTP.";
         }
         if (sendBtn) sendBtn.innerText = "Resend OTP";
     } catch (error) {
@@ -784,11 +811,10 @@ function verifyEmailOtp() {
 
     if (enteredOtp === generatedEmailOtp) {
         isEmailOtpVerified = true;
-        const currentEmail = contactInput ? contactInput.value.trim().toLowerCase() : lastOtpEmail;
-        if (currentEmail) markEmailAsVerified(currentEmail);
+        lastOtpEmail = contactInput ? contactInput.value.trim().toLowerCase() : lastOtpEmail;
         if (statusText) {
             statusText.style.color = "#166534";
-            statusText.innerText = "✓ Email OTP verified!";
+            statusText.innerText = "✓ OTP Approved! You can enter now.";
         }
     } else {
         isEmailOtpVerified = false;
@@ -814,19 +840,12 @@ async function handleGoogleAuthUser(user) {
         return;
     }
 
-    if (isEmailAlreadyVerified(email)) {
-        isEmailOtpVerified = true;
-        lastOtpEmail = email.toLowerCase();
-        applyUserLogin(selectedRoleInModal, displayName, email);
-        closeAuthModal();
-        return;
-    }
-
+    // Always require OTP verification before entering
     isEmailOtpVerified = false;
     const statusText = document.getElementById("otpStatusText");
     if (statusText) {
         statusText.style.color = "#8b6528";
-        statusText.innerText = "New Google account detected. Sending 6-digit OTP to " + email + "...";
+        statusText.innerText = "Sending 6-digit OTP to " + email + " for approval...";
     }
 
     await sendEmailOtp();
@@ -861,104 +880,154 @@ async function loginWithGoogle() {
 }
 
 function quickLogin(role) {
+    ensureBuyerAddressFieldInModal();
+
     if (karigarWallet.lockedRole && role !== karigarWallet.lockedRole) {
-        alert(`Account is permanently locked to ${karigarWallet.lockedRole.toUpperCase()} mode.`);
+        alert(`Account locked as ${karigarWallet.lockedRole.toUpperCase()}.`);
         return;
     }
 
     selectRole(role);
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
+    const addrInput = document.getElementById("buyerDeliveryAddressInput");
 
     if (role === "seller") {
-        nameInput.value = "Ramesh Kumar (Artisan)";
-        contactInput.value = "demo.seller@karigarai.in";
+        if (nameInput) nameInput.value = "Ramesh Kumar (Artisan)";
+        if (contactInput) contactInput.value = "demo.seller@karigarai.in";
     } else {
-        nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
-        contactInput.value = "demo.buyer@karigarai.in";
+        if (nameInput) nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
+        if (contactInput) contactInput.value = "demo.buyer@karigarai.in";
+        if (addrInput && !addrInput.value.trim()) {
+            addrInput.value = "Anna Nagar, Chennai, Tamil Nadu";
+        }
     }
 
-    markEmailAsVerified(contactInput.value);
-    isEmailOtpVerified = true;
-    applyUserLogin(role, nameInput.value, contactInput.value);
-    closeAuthModal();
+    const emailVal = contactInput ? contactInput.value.trim() : "";
+    if (!emailVal) return;
+
+    // Require Send OTP + OTP approval even on demo login unless OTP already verified
+    if (!isEmailOtpVerified || lastOtpEmail !== emailVal.toLowerCase()) {
+        alert("First 'Send OTP' click panni 6-digit OTP verify pannunga—OTP approve aanathukku apram thaan ulla poga mudiyum.");
+        sendEmailOtp();
+        return;
+    }
+
+    if (role === "buyer") {
+        const addrVal = addrInput ? addrInput.value.trim() : "";
+        if (!addrVal) {
+            alert("Buyer login-ku Delivery Address kandippa podanum.");
+            return;
+        }
+        applyUserLogin(role, nameInput.value.trim(), emailVal, addrVal);
+    } else {
+        applyUserLogin(role, nameInput.value.trim(), emailVal, "");
+    }
+
+    const modal = document.getElementById("authModal");
+    if (modal) modal.classList.add("hidden");
 }
 
 function handleAuthSubmit(event) {
     event.preventDefault();
+    ensureBuyerAddressFieldInModal();
+
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
     const otpInput = document.getElementById("otpInput");
+    const addrInput = document.getElementById("buyerDeliveryAddressInput");
 
-    const name = nameInput ? nameInput.value.trim() : "User";
+    const name = nameInput ? nameInput.value.trim() : "";
     const contact = contactInput ? contactInput.value.trim() : "";
     const normalizedEmail = contact.toLowerCase();
+
+    if (!name) {
+        alert("Please enter your Name.");
+        return;
+    }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
         alert("Please enter a valid email address and verify the 6-digit OTP.");
         return;
     }
 
-    if (!isEmailAlreadyVerified(normalizedEmail)) {
-        if (!isEmailOtpVerified || normalizedEmail !== lastOtpEmail) {
-            if (generatedEmailOtp && otpInput && otpInput.value.trim() === generatedEmailOtp && Date.now() <= otpExpiryTime) {
-                isEmailOtpVerified = true;
-            } else {
-                alert("Please click 'Send OTP' and verify the 6-digit code sent to your email.");
-                return;
-            }
+    if (!isEmailOtpVerified || normalizedEmail !== lastOtpEmail) {
+        if (generatedEmailOtp && otpInput && otpInput.value.trim() === generatedEmailOtp && Date.now() <= otpExpiryTime) {
+            isEmailOtpVerified = true;
+            lastOtpEmail = normalizedEmail;
+        } else {
+            alert("First 'Send OTP' click panni 6-digit OTP verify pannunga. OTP approve aana apram thaan ulla poga mudiyum!");
+            return;
         }
-        markEmailAsVerified(normalizedEmail);
     }
 
     const effectiveRole = karigarWallet.lockedRole || selectedRoleInModal;
 
-    if (effectiveRole === "seller" && !karigarWallet.lockedRole && !isSellerAadhaarValid) {
-        alert("Error: Please upload a clear, valid card image before entering as Seller.");
+    if (effectiveRole === "seller" && !isSellerAadhaarValid) {
+        alert("Error: Please upload a clear, valid ID / Aadhaar card image before entering as Seller.");
         return;
     }
 
-    applyUserLogin(effectiveRole, name, contact);
-    closeAuthModal();
+    let deliveryAddress = "";
+    if (effectiveRole === "buyer") {
+        deliveryAddress = addrInput ? addrInput.value.trim() : "";
+        if (!deliveryAddress) {
+            alert("Buyer side-ku Delivery Address kandippa enter pannanum.");
+            if (addrInput) addrInput.focus();
+            return;
+        }
+    }
+
+    applyUserLogin(effectiveRole, name, contact, deliveryAddress);
+    const modal = document.getElementById("authModal");
+    if (modal) modal.classList.add("hidden");
 }
 
-function applyUserLogin(role, name, contact) {
+function applyUserLogin(role, name, contact, deliveryAddress = "") {
     const finalRole = karigarWallet.lockedRole || role;
     if (!karigarWallet.lockedRole) {
         karigarWallet.lockedRole = finalRole;
     }
 
-    currentUser = { role: finalRole, name, contact };
+    currentUser = {
+        role: finalRole,
+        name,
+        contact,
+        deliveryAddress
+    };
+
     persistAllAppState();
     updateUIRole();
 
     const roleName = finalRole === "seller" ? "Artisan / Seller" : "Buyer / Retailer";
     alert(
         `Welcome, ${name}!\n\n` +
-        `Logged in as ${roleName} (Role Permanently Locked).\n` +
-        (finalRole === "seller"
-            ? "Your AI Creator Studio, Pricing & Auto-Cataloger are ready."
-            : "Available artisan products and direct maker orders are ready.")
+        `OTP Approved · Logged in as ${roleName} (Role Permanently Locked).`
     );
 }
 
 function updateUIRole() {
-    if (!currentUser && karigarWallet.lockedRole) {
+    ensureBuyerAddressFieldInModal();
+
+    if (karigarWallet.lockedRole) {
         currentUser = {
             role: karigarWallet.lockedRole,
-            name: karigarWallet.lockedRole === "seller" ? "Artisan" : "Buyer",
-            contact: ""
+            name: (currentUser && currentUser.name) || (karigarWallet.lockedRole === "seller" ? "Artisan" : "Buyer"),
+            contact: (currentUser && currentUser.contact) || "",
+            deliveryAddress: (currentUser && currentUser.deliveryAddress) || ""
         };
+    } else {
+        currentUser = null;
     }
 
     if (!currentUser) {
-        openAuthModal();
+        const modal = document.getElementById("authModal");
+        if (modal) {
+            modal.classList.remove("hidden");
+            selectRole(selectedRoleInModal || "seller");
+        }
+        renderKarigarTopRightBox();
         return;
-    }
-
-    if (karigarWallet.lockedRole && currentUser.role !== karigarWallet.lockedRole) {
-        currentUser.role = karigarWallet.lockedRole;
-        persistAllAppState();
     }
 
     const isSeller = currentUser.role === "seller";
@@ -985,9 +1054,12 @@ function updateUIRole() {
 
     if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
     if (notifText) {
+        const addrInfo = !isSeller && currentUser.deliveryAddress
+            ? ` · Address: <strong>${currentUser.deliveryAddress}</strong>`
+            : "";
         notifText.innerHTML = isSeller
             ? `Logged in as <strong>${currentUser.name} (Seller Locked)</strong>. AI creator studio, dynamic pricing, and cataloger are active.`
-            : `Logged in as <strong>${currentUser.name} (Buyer Locked)</strong>. Showing available handmade crafts and direct artisan order options.`;
+            : `Logged in as <strong>${currentUser.name} (Buyer Locked)</strong>${addrInfo}. Showing available handmade crafts.`;
     }
 
     if (heroBadge) {
@@ -1437,10 +1509,14 @@ function orderProduct(name, price) {
     const nameInput = document.getElementById("orderProductName");
     const priceInput = document.getElementById("orderProductPrice");
     const qtyInput = document.getElementById("orderQuantity");
+    const addrInput = document.getElementById("orderAddress");
 
     if (nameInput) nameInput.value = name;
     if (priceInput) priceInput.value = price;
     if (qtyInput) qtyInput.value = "1";
+    if (addrInput && currentUser && currentUser.deliveryAddress && !addrInput.value) {
+        addrInput.value = currentUser.deliveryAddress;
+    }
 
     if (modal) modal.classList.remove("hidden");
 }
@@ -1455,7 +1531,7 @@ function handleOrderSubmit(event) {
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
-    const address = document.getElementById("orderAddress")?.value || "";
+    const address = (document.getElementById("orderAddress")?.value || "").trim() || (currentUser && currentUser.deliveryAddress) || "";
     const buyerName = (currentUser && currentUser.name) || "Buyer";
 
     const unitPrice = Number(String(price).replace(/[^\d.]/g, "")) || 0;
@@ -1522,7 +1598,7 @@ function hideAllWorkspaces() {
 
 function openWorkspace(id) {
     if (!currentUser || currentUser.role !== "seller") {
-        alert("This account is locked to Buyer Mode. Seller AI tools are unavailable.");
+        alert("Account locked to Buyer Mode. Seller AI tools are blocked.");
         return;
     }
 
@@ -2173,6 +2249,8 @@ if (languageSelectElem) {
 /* ================= INITIALIZATION & EVENT LISTENERS ================= */
 
 document.addEventListener("DOMContentLoaded", async () => {
+    ensureBuyerAddressFieldInModal();
+
     if (typeof firebase !== "undefined" && firebase.apps.length) {
         try {
             const redirectResult = await firebase.auth().getRedirectResult();
@@ -2184,6 +2262,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             console.warn("Redirect auth check:", err);
         }
     }
+
     updateUIRole();
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
@@ -2201,7 +2280,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 });
 
-// Close modals when clicking outside
+// Close modals when clicking outside (except login modal until login + OTP approved)
 window.addEventListener("click", function(event) {
     const authModal = document.getElementById("authModal");
     const orderModal = document.getElementById("orderModal");
