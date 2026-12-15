@@ -511,7 +511,7 @@ function renderOrderModalPaymentSection() {
                 '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;">' +
                     '<img src="' + qrData.qrUrl + '" alt="Pay Now UPI QR" style="width:120px;height:120px;border-radius:8px;border:1px solid #d1d5db;padding:4px;">' +
                     '<div style="flex:1;min-width:165px;font-size:12px;color:#374151;">' +
-                        '<div style="font-weight:700;font-size:13px;color:#111827;margin-bottom:4px;">Order Place Pannradhukku Munnaadi Scan Panni Pay Pannunga</div>' +
+                        '<div style="font-weight:700;font-size:13px;color:#111827;margin-bottom:4px;">Scan QR to Pay Before Order</div>' +
                         '<div><strong>Payee UPI (GPay/Paytm):</strong> ' + payeeUpi + '</div>' +
                         '<div style="margin-top:2px;"><strong>Amount:</strong> <span style="font-weight:700;color:#166534;">₹' + totalAmount.toLocaleString("en-IN") + '</span> (' + qty + ' × ₹' + activeOrderUnitPrice.toLocaleString("en-IN") + ')</div>' +
                         '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:underline;">Open GPay / Paytm / UPI App</a>' +
@@ -529,13 +529,9 @@ function renderOrderModalPaymentSection() {
                 activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
             }
             codPanel.innerHTML =
-                '<div style="padding:12px;border:1px solid #d1fae5;border-radius:8px;background:#fff;font-size:12px;color:#374151;">' +
-                    '<div style="font-weight:700;font-size:13px;color:#111827;">Cash on Delivery — Delivery OTP</div>' +
-                    '<div style="margin-top:8px;padding:10px;border-radius:8px;background:#f0fdf4;border:1px dashed #166534;text-align:center;">' +
-                        '<div style="font-size:11px;color:#166534;font-weight:600;">Delivery Partner OTP</div>' +
-                        '<div style="font-size:20px;font-weight:800;letter-spacing:4px;color:#14532d;margin-top:2px;">' + activeCodDeliveryOtp + '</div>' +
-                    '</div>' +
-                    '<div style="margin-top:8px;color:#4b5563;">Delivery partner வரும்போது இந்த OTP-ஐ கொடுங்க; அவங்க அந்த OTP enter பண்ணி scanner-ஐ unlock பண்ணி payment வாங்குவாங்க.</div>' +
+                '<div style="padding:12px;border:1px solid #d1fae5;border-radius:8px;background:#fff;text-align:center;">' +
+                    '<div style="font-size:12px;color:#166534;font-weight:700;">Delivery OTP</div>' +
+                    '<div style="font-size:22px;font-weight:800;letter-spacing:4px;color:#14532d;margin-top:4px;">' + activeCodDeliveryOtp + '</div>' +
                 '</div>';
         }
     }
@@ -1563,7 +1559,7 @@ async function handleOrderSubmit(event) {
     if (activeBuyerPaymentMode === "upi") {
         alert("🎉 Order Placed & Payment Recorded (UTR: " + utr + ")! Shipping to: " + address);
     } else {
-        alert("🚚 Cash on Delivery Order Placed! Delivery OTP: " + activeCodDeliveryOtp + " — Delivery partner வரும்போது இந்த OTP-ஐ சொல்லுங்க.");
+        alert("🚚 Cash on Delivery Order Placed! Delivery OTP: " + activeCodDeliveryOtp);
     }
 }
 
