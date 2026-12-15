@@ -405,7 +405,7 @@ function renderSellerPayoutQrPreview() {
         '<div style="font-size:13px;"><div><strong>Active Seller UPI:</strong> ' + sellerPayoutUpi + '</div></div>';
 }
 
-/* ================= BUYER ORDER MODAL: 2 PAYMENT MODES + COD OTP SCAN ================= */
+/* ================= BUYER ORDER MODAL: 2 PAYMENT MODES + DELIVERY PARTNER OTP ================= */
 
 function buildUpiQrUrl(payeeUpi, payeeName, totalAmount, prodLabel) {
     const upiUri =
@@ -433,7 +433,7 @@ function ensureBuyerOrderPaymentBlock() {
             '<div style="font-size:12px;font-weight:700;color:#111827;margin-bottom:8px;">Select Payment Option</div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">' +
                 '<button type="button" id="payModeUpiBtn" onclick="selectBuyerPaymentMode(\'upi\')" style="padding:9px 10px;border-radius:8px;border:1px solid #d49b35;background:#fef7e8;color:#7c4a03;font-weight:700;font-size:12px;cursor:pointer;">💳 GPay / Paytm / UPI (Pay Now)</button>' +
-                '<button type="button" id="payModeCodBtn" onclick="selectBuyerPaymentMode(\'cod\')" style="padding:9px 10px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#374151;font-weight:700;font-size:12px;cursor:pointer;">🚚 Cash on Delivery (OTP Scan)</button>' +
+                '<button type="button" id="payModeCodBtn" onclick="selectBuyerPaymentMode(\'cod\')" style="padding:9px 10px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#374151;font-weight:700;font-size:12px;cursor:pointer;">🚚 Cash on Delivery (Delivery OTP)</button>' +
             '</div>' +
             '<div id="buyerUpiPayNowPanel"></div>' +
             '<div id="buyerCodOtpPanel" style="display:none;"></div>';
@@ -473,24 +473,21 @@ function selectBuyerPaymentMode(mode) {
     renderOrderModalPaymentSection();
 }
 
-function issueNewCodDeliveryOtp() {
-    activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
-    isCodQrUnlockedByOtp = false;
-    renderOrderModalPaymentSection();
-}
-
-function verifyCodDeliveryOtp() {
-    const otpInput = document.getElementById("codDeliveryOtpInput");
+function verifyDeliveryPartnerOtp() {
+    const otpInput = document.getElementById("deliveryPartnerOtpInput");
     const enteredOtp = ((otpInput && otpInput.value) || "").trim();
+
     if (!activeCodDeliveryOtp) {
         activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
     }
-    if (enteredOtp === activeCodDeliveryOtp) {
+
+    // Delivery partner enters the delivery OTP when handing over the product to unlock the GPay scanner
+    if (/^\d{4}$/.test(enteredOtp) && enteredOtp === activeCodDeliveryOtp) {
         isCodQrUnlockedByOtp = true;
         renderOrderModalPaymentSection();
     } else {
         isCodQrUnlockedByOtp = false;
-        alert("Incorrect Delivery OTP. Enter the 4-digit OTP shown for delivery verification.");
+        alert("Invalid Delivery Partner OTP. Only the delivery partner's 4-digit delivery OTP unlocks the GPay payment QR.");
     }
 }
 
@@ -549,27 +546,28 @@ function renderOrderModalPaymentSection() {
             }
             codPanel.innerHTML =
                 '<div style="padding:10px;border:1px solid #d1fae5;border-radius:8px;background:#fff;font-size:12px;color:#374151;">' +
-                    '<div style="font-weight:700;font-size:13px;color:#111827;">Cash on Delivery — Delivery Partner GPay OTP Gate</div>' +
-                    '<div style="margin-top:4px;color:#4b5563;">Delivery partner product kodukkumbodhu GPay-la pay panna OTP verify pannunga. OTP correct-a irundha dhaan GPay scan QR unlock aagum.</div>' +
-                    '<div style="margin-top:8px;padding:8px;border-radius:6px;background:#f9fafb;border:1px dashed #9ca3af;display:flex;justify-content:space-between;align-items:center;">' +
-                        '<span><strong>Delivery OTP:</strong> <span style="font-size:14px;letter-spacing:2px;color:#166534;">' + activeCodDeliveryOtp + '</span></span>' +
-                        '<button type="button" onclick="issueNewCodDeliveryOtp()" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;font-size:11px;font-weight:600;cursor:pointer;">New OTP</button>' +
+                    '<div style="font-weight:700;font-size:13px;color:#111827;">Cash on Delivery — Delivery Partner OTP Scanner</div>' +
+                    '<div style="margin-top:4px;color:#4b5563;">Product delivery-ku varumbodhu <strong>Delivery Partner</strong> dhaan OTP verify panni GPay scanner-a unlock pannuvaanga.</div>' +
+                    '<div style="margin-top:8px;padding:8px;border-radius:6px;background:#f9fafb;border:1px solid #e5e7eb;font-size:12px;color:#374151;">' +
+                        '<div><strong>Order Amount to Collect at Delivery:</strong> ₹' + totalAmount.toLocaleString("en-IN") + '</div>' +
+                        '<div style="margin-top:2px;color:#6b7280;">Buyer order place pannalaam; doorstep-la delivery partner OTP enter panna dhaan GPay QR scanner varum.</div>' +
                     '</div>' +
-                    '<div style="display:flex;gap:8px;margin-top:8px;">' +
-                        '<input type="text" id="codDeliveryOtpInput" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit OTP" style="flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;">' +
-                        '<button type="button" onclick="verifyCodDeliveryOtp()" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Verify OTP & Unlock GPay QR</button>' +
+                    '<label for="deliveryPartnerOtpInput" style="display:block;margin-top:8px;margin-bottom:4px;font-size:12px;font-weight:600;">Delivery Partner OTP (Doorstep Verification Only)</label>' +
+                    '<div style="display:flex;gap:8px;">' +
+                        '<input type="text" id="deliveryPartnerOtpInput" maxlength="4" inputmode="numeric" placeholder="Delivery partner 4-digit OTP" style="flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;">' +
+                        '<button type="button" onclick="verifyDeliveryPartnerOtp()" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Delivery Partner Unlock QR</button>' +
                     '</div>' +
                     (isCodQrUnlockedByOtp
                         ? '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e5e7eb;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
-                              '<img src="' + qrData.qrUrl + '" alt="COD Delivery GPay QR" style="width:120px;height:120px;border-radius:8px;border:1px solid #166534;padding:4px;">' +
+                              '<img src="' + qrData.qrUrl + '" alt="Delivery Partner GPay QR" style="width:120px;height:120px;border-radius:8px;border:1px solid #166534;padding:4px;">' +
                               '<div style="flex:1;min-width:160px;">' +
-                                  '<div style="font-weight:700;color:#166534;">✓ OTP Verified — GPay / UPI Scan QR Unlocked</div>' +
+                                  '<div style="font-weight:700;color:#166534;">✓ Delivery OTP Verified — GPay Scanner Ready</div>' +
                                   '<div style="margin-top:2px;"><strong>Payee UPI:</strong> ' + payeeUpi + '</div>' +
                                   '<div style="margin-top:2px;"><strong>Collectible Amount:</strong> ₹' + totalAmount.toLocaleString("en-IN") + '</div>' +
-                                  '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:underline;">Open GPay for Delivery Payment</a>' +
+                                  '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:underline;">Open GPay Scanner</a>' +
                               '</div>' +
                           '</div>'
-                        : '<div style="margin-top:10px;font-size:12px;color:#92400e;">🔒 GPay Scan QR locked. Enter the 4-digit OTP above to unlock scan option for delivery payment.</div>') +
+                        : '<div style="margin-top:10px;font-size:12px;color:#6b7280;">🔒 GPay Scanner locked until Delivery Partner verifies the delivery OTP at doorstep.</div>') +
                 '</div>';
         }
     }
@@ -1505,7 +1503,7 @@ async function handleOrderSubmit(event) {
         }
         orderStatus = "Paid & Placed (UPI)";
     } else {
-        orderStatus = isCodQrUnlockedByOtp ? "COD (GPay QR Unlocked via OTP)" : "Cash on Delivery (Pending Delivery OTP Scan)";
+        orderStatus = isCodQrUnlockedByOtp ? "COD (GPay QR Unlocked by Delivery Partner)" : "Cash on Delivery (Pay Delivery Partner at Doorstep)";
     }
 
     const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
@@ -1597,7 +1595,7 @@ async function handleOrderSubmit(event) {
     if (activeBuyerPaymentMode === "upi") {
         alert("🎉 Order Placed & Payment Recorded (UTR: " + utr + ")! Shipping to: " + address);
     } else {
-        alert("🚚 Cash on Delivery Order Placed! Delivery OTP (" + activeCodDeliveryOtp + ") will unlock GPay QR at delivery. Shipping to: " + address);
+        alert("🚚 Cash on Delivery Order Placed! Delivery partner will verify OTP at doorstep to unlock GPay QR. Shipping to: " + address);
     }
 }
 
