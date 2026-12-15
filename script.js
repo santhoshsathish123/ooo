@@ -31,6 +31,15 @@ const CUSTOM_PRODUCTS_KEY = "karigar_custom_products";
 const FIRESTORE_PRODUCTS_COLLECTION = "products";
 const FIRESTORE_ORDERS_COLLECTION = "orders";
 
+let generatedEmailOtp = null;
+let otpExpiryTime = 0;
+let isEmailOtpVerified = false;
+let lastOtpEmail = "";
+let isSellerAadhaarValid = false;
+
+let activeBuyerPaymentMode = "gpay";
+let activeCodDeliveryOtp = null;
+let isCodQrUnlockedByOtp = false;
 let unsubscribeFirestoreProducts = null;
 let unsubscribeFirestoreOrders = null;
 let knownOrderIds = new Set();
@@ -211,96 +220,6 @@ function startRealtimeFirestoreOrdersSync() {
             }
         );
 }
-
-async function handleOrderSubmit(event) {
-    event.preventDefault();
-    const name = (document.getElementById("orderProductName") || {}).value || "Craft Item";
-    const price = (document.getElementById("orderProductPrice") || {}).value || "";
-    const qty = Math.max(1, Number((document.getElementById("orderQuantity") || {}).value) || 1);
-    const address = ((document.getElementById("orderAddress") || {}).value || "").trim();
-    const buyerName = (currentUser && currentUser.name) || "Buyer";
-    const buyerEmail = (currentUser && currentUser.contact) || "";
-
-    const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
-    if (targetProd && qty > targetProd.stock) {
-        alert("Only " + targetProd.stock + " pcs available in stock.");
-        return;
-    }
-
-    const db = getFirestoreDb();
-    let updatedStock = targetProd ? Math.max(0, targetProd.stock - qty) : 0;
-
-    if (db && targetProd && targetProd.id) {
-        const prodRef = db.collection(FIRESTORE_PRODUCTS_COLLECTION).doc(targetProd.id);
-        try {
-            updatedStock = await db.runTransaction(async function(transaction) {
-                const docSnap = await transaction.get(prodRef);
-                const currentStock = docSnap.exists
-                    ? Math.max(0, Number((docSnap.data() || {}).stock || 0))
-                    : Math.max(0, Number(targetProd.stock || 0));
-
-                if (qty > currentStock) {
-                    throw new Error("Only " + currentStock + " pcs available in stock.");
-                }
-
-                const nextStock = currentStock - qty;
-                transaction.update(prodRef, { stock: nextStock });
-                return nextStock;
-            });
-        } catch (stockErr) {
-            if (stockErr && stockErr.message && stockErr.message.indexOf("available in stock") !== -1) {
-                alert(stockErr.message);
-                return;
-            }
-            console.warn("Firestore stock transaction note:", stockErr);
-            targetProd.stock = updatedStock;
-            saveProductsToStorage();
-            renderCustomProductsToBuyerGrid();
-            ensureSellerPublishedProductsBox();
-        }
-    } else if (targetProd) {
-        targetProd.stock = updatedStock;
-        saveProductsToStorage();
-        renderCustomProductsToBuyerGrid();
-        ensureSellerPublishedProductsBox();
-    }
-
-    const orderRecord = {
-        id: "order_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-        productId: targetProd ? targetProd.id : null,
-        productName: name,
-        price: price,
-        qty: qty,
-        remainingStock: updatedStock,
-        address: address,
-        buyerName: buyerName,
-        buyerEmail: buyerEmail,
-        status: "Placed",
-        createdAt: Date.now()
-    };
-
-    knownOrderIds.add(orderRecord.id);
-
-    if (db) {
-        try {
-            await db.collection(FIRESTORE_ORDERS_COLLECTION).doc(orderRecord.id).set(orderRecord);
-        } catch (orderErr) {
-            console.warn("Firestore order save note:", orderErr);
-        }
-    }
-
-    karigarWallet.completedSellerOrders += 1;
-    saveKarigarWalletState();
-
-    addSellerNotification(
-        "New Order: " + name + " (" + qty + " pcs)",
-        "Ordered by " + buyerName + (price ? " at " + price : "") + (address ? " · Ship to: " + address : "")
-    );
-
-    closeOrderModal();
-    alert("🎉 Order Placed Successfully! Shipping to: " + address);
-}
-
 
 function persistAllAppState() {
     try {
@@ -983,6 +902,7 @@ function applyUserLogin(role, name, contact, deliveryAddress) {
     persistAllAppState();
     updateUIRole();
     startRealtimeFirestoreProductsSync();
+    startRealtimeFirestoreOrdersSync();
     alert("Welcome, " + name + "! Logged in as " + finalRole.toUpperCase() + ".");
 }
 
@@ -1310,23 +1230,84 @@ async function handleOrderSubmit(event) {
     const qty = Math.max(1, Number((document.getElementById("orderQuantity") || {}).value) || 1);
     const address = ((document.getElementById("orderAddress") || {}).value || "").trim();
     const buyerName = (currentUser && currentUser.name) || "Buyer";
+    const buyerEmail = (currentUser && currentUser.contact) || "";
 
     const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
-    if (targetProd) {
-        if (qty > targetProd.stock) {
-            alert("Only " + targetProd.stock + " pcs available in stock.");
-            return;
+    if (targetProd && qty > targetProd.stock) {
+        alert("Only " + targetProd.stock + " pcs available in stock.");
+        return;
+    }
+
+    const db = getFirestoreDb();
+    let updatedStock = targetProd ? Math.max(0, targetProd.stock - qty) : 0;
+
+    if (db && targetProd && targetProd.id) {
+        const prodRef = db.collection(FIRESTORE_PRODUCTS_COLLECTION).doc(targetProd.id);
+        try {
+            updatedStock = await db.runTransaction(async function(transaction) {
+                const docSnap = await transaction.get(prodRef);
+                const currentStock = docSnap.exists
+                    ? Math.max(0, Number((docSnap.data() || {}).stock || 0))
+                    : Math.max(0, Number(targetProd.stock || 0));
+
+                if (qty > currentStock) {
+                    throw new Error("Only " + currentStock + " pcs available in stock.");
+                }
+
+                const nextStock = currentStock - qty;
+                transaction.update(prodRef, { stock: nextStock });
+                return nextStock;
+            });
+        } catch (stockErr) {
+            if (stockErr && stockErr.message && stockErr.message.indexOf("available in stock") !== -1) {
+                alert(stockErr.message);
+                return;
+            }
+            console.warn("Firestore stock transaction note:", stockErr);
+            targetProd.stock = updatedStock;
+            saveProductsToStorage();
+            renderCustomProductsToBuyerGrid();
+            ensureSellerPublishedProductsBox();
         }
-        targetProd.stock = Math.max(0, targetProd.stock - qty);
+    } else if (targetProd) {
+        targetProd.stock = updatedStock;
         saveProductsToStorage();
         renderCustomProductsToBuyerGrid();
         ensureSellerPublishedProductsBox();
     }
 
+    const orderRecord = {
+        id: "order_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        productId: targetProd ? targetProd.id : null,
+        productName: name,
+        price: price,
+        qty: qty,
+        remainingStock: updatedStock,
+        address: address,
+        buyerName: buyerName,
+        buyerEmail: buyerEmail,
+        status: "Placed",
+        createdAt: Date.now()
+    };
+
+    knownOrderIds.add(orderRecord.id);
+
+    if (db) {
+        try {
+            await db.collection(FIRESTORE_ORDERS_COLLECTION).doc(orderRecord.id).set(orderRecord);
+        } catch (orderErr) {
+            console.warn("Firestore order save note:", orderErr);
+        }
+    }
+
     karigarWallet.completedSellerOrders += 1;
     saveKarigarWalletState();
 
-    addSellerNotification("New Order: " + name + " (" + qty + " pcs)", "Ordered by " + buyerName + " at " + price + " · Ship to: " + address);
+    addSellerNotification(
+        "New Order: " + name + " (" + qty + " pcs)",
+        "Ordered by " + buyerName + (price ? " at " + price : "") + (address ? " · Ship to: " + address : "")
+    );
+
     closeOrderModal();
     alert("🎉 Order Placed Successfully! Shipping to: " + address);
 }
@@ -1464,6 +1445,7 @@ document.addEventListener("DOMContentLoaded", function() {
     readProductsFromStorage();
     ensureBuyerAddressFieldInModal();
     startRealtimeFirestoreProductsSync();
+    startRealtimeFirestoreOrdersSync();
     updateUIRole();
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
