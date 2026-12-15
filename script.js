@@ -38,7 +38,7 @@ let isEmailOtpVerified = false;
 let lastOtpEmail = "";
 let isSellerAadhaarValid = false;
 
-let activeBuyerPaymentMode = "gpay";
+let activeBuyerPaymentMode = "upi"; // "upi" | "cod"
 let activeCodDeliveryOtp = null;
 let isCodQrUnlockedByOtp = false;
 let unsubscribeFirestoreProducts = null;
@@ -223,6 +223,7 @@ function startRealtimeFirestoreOrdersSync() {
                         if (hasLoadedInitialOrders) {
                             const title = "New Order: " + (orderData.productName || "Craft Item") + " (" + (orderData.qty || 1) + " pcs)";
                             const detail = "Ordered by " + (orderData.buyerName || "Buyer") +
+                                " · " + (orderData.paymentMode || "UPI") +
                                 (orderData.price ? " · " + orderData.price : "") +
                                 (orderData.utr ? " · UTR: " + orderData.utr : "") +
                                 (orderData.address ? " · Ship to: " + orderData.address : "");
@@ -262,7 +263,7 @@ function startRealtimeSellerPayoutSync() {
                     inputEl.value = sellerPayoutUpi;
                 }
                 renderSellerPayoutQrPreview();
-                renderOrderModalPaymentQr();
+                renderOrderModalPaymentSection();
             },
             function(error) {
                 console.warn("Firestore payout sync note:", error);
@@ -369,7 +370,7 @@ async function saveSellerPayoutUpi() {
     sellerPayoutName = (currentUser && currentUser.name) || KARIGAR_UPI_NAME;
     persistAllAppState();
     renderSellerPayoutQrPreview();
-    renderOrderModalPaymentQr();
+    renderOrderModalPaymentSection();
 
     const db = getFirestoreDb();
     if (db) {
@@ -404,29 +405,38 @@ function renderSellerPayoutQrPreview() {
         '<div style="font-size:13px;"><div><strong>Active Seller UPI:</strong> ' + sellerPayoutUpi + '</div></div>';
 }
 
-/* ================= BUYER ORDER MODAL UPI QR & UTR ================= */
+/* ================= BUYER ORDER MODAL: 2 PAYMENT MODES + COD OTP SCAN ================= */
 
-function ensureBuyerOrderQrBlock() {
+function buildUpiQrUrl(payeeUpi, payeeName, totalAmount, prodLabel) {
+    const upiUri =
+        "upi://pay?pa=" + encodeURIComponent(payeeUpi) +
+        "&pn=" + encodeURIComponent(payeeName) +
+        "&am=" + encodeURIComponent(String(totalAmount)) +
+        "&cu=INR&tn=" + encodeURIComponent(prodLabel.slice(0, 30));
+
+    return {
+        upiUri: upiUri,
+        qrUrl: "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" + encodeURIComponent(upiUri)
+    };
+}
+
+function ensureBuyerOrderPaymentBlock() {
     const orderModal = document.getElementById("orderModal");
     if (!orderModal) return null;
 
-    let qrBox = document.getElementById("buyerOrderPaymentQrBlock");
-    if (!qrBox) {
-        qrBox = document.createElement("div");
-        qrBox.id = "buyerOrderPaymentQrBlock";
-        qrBox.style.cssText = "margin-top:14px;margin-bottom:12px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fdfbf7;text-align:left;";
-        qrBox.innerHTML =
-            '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
-                '<img id="buyerOrderQrImg" src="" alt="Seller UPI Payment QR" style="width:124px;height:124px;border-radius:8px;border:1px solid #d1d5db;background:#fff;padding:4px;">' +
-                '<div style="flex:1;min-width:170px;font-size:12px;color:#374151;">' +
-                    '<div style="font-weight:700;font-size:13px;color:#111827;margin-bottom:4px;">Scan QR to Pay Seller</div>' +
-                    '<div><strong>Payee UPI:</strong> <span id="buyerOrderPayeeUpi"></span></div>' +
-                    '<div style="margin-top:2px;"><strong>Total Amount:</strong> <span id="buyerOrderTotalAmount" style="font-weight:700;color:#166534;"></span></div>' +
-                    '<a id="buyerOrderUpiIntentLink" href="#" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:underline;">Open UPI App</a>' +
-                '</div>' +
+    let payBox = document.getElementById("buyerOrderPaymentSection");
+    if (!payBox) {
+        payBox = document.createElement("div");
+        payBox.id = "buyerOrderPaymentSection";
+        payBox.style.cssText = "margin-top:14px;margin-bottom:12px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fdfbf7;text-align:left;";
+        payBox.innerHTML =
+            '<div style="font-size:12px;font-weight:700;color:#111827;margin-bottom:8px;">Select Payment Option</div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">' +
+                '<button type="button" id="payModeUpiBtn" onclick="selectBuyerPaymentMode(\'upi\')" style="padding:9px 10px;border-radius:8px;border:1px solid #d49b35;background:#fef7e8;color:#7c4a03;font-weight:700;font-size:12px;cursor:pointer;">💳 GPay / Paytm / UPI (Pay Now)</button>' +
+                '<button type="button" id="payModeCodBtn" onclick="selectBuyerPaymentMode(\'cod\')" style="padding:9px 10px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#374151;font-weight:700;font-size:12px;cursor:pointer;">🚚 Cash on Delivery (OTP Scan)</button>' +
             '</div>' +
-            '<label for="buyerOrderUtrInput" style="display:block;margin-top:10px;margin-bottom:4px;font-size:12px;font-weight:600;">12-Digit UPI UTR / Transaction Reference</label>' +
-            '<input type="text" id="buyerOrderUtrInput" maxlength="12" inputmode="numeric" pattern="\\d{12}" placeholder="Enter 12-digit UTR after payment" required style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;letter-spacing:1px;">';
+            '<div id="buyerUpiPayNowPanel"></div>' +
+            '<div id="buyerCodOtpPanel" style="display:none;"></div>';
 
         const form = orderModal.querySelector("form") || orderModal.querySelector(".modal-content") || orderModal;
         const addrInput =
@@ -436,33 +446,63 @@ function ensureBuyerOrderQrBlock() {
         const submitBtn = orderModal.querySelector('button[type="submit"]');
 
         if (addrInput && addrInput.parentNode) {
-            addrInput.parentNode.insertBefore(qrBox, addrInput.nextSibling);
+            addrInput.parentNode.insertBefore(payBox, addrInput.nextSibling);
         } else if (submitBtn && submitBtn.parentNode) {
-            submitBtn.parentNode.insertBefore(qrBox, submitBtn);
+            submitBtn.parentNode.insertBefore(payBox, submitBtn);
         } else {
-            form.appendChild(qrBox);
+            form.appendChild(payBox);
         }
     }
 
     const qtyInput = document.getElementById("orderQuantity") || orderModal.querySelector('input[type="number"]');
     if (qtyInput && !qtyInput.getAttribute("data-qr-bound")) {
         qtyInput.setAttribute("data-qr-bound", "1");
-        qtyInput.addEventListener("input", renderOrderModalPaymentQr);
-        qtyInput.addEventListener("change", renderOrderModalPaymentQr);
+        qtyInput.addEventListener("input", renderOrderModalPaymentSection);
+        qtyInput.addEventListener("change", renderOrderModalPaymentSection);
     }
 
-    return qrBox;
+    return payBox;
 }
 
-function renderOrderModalPaymentQr() {
-    ensureBuyerOrderQrBlock();
+function selectBuyerPaymentMode(mode) {
+    activeBuyerPaymentMode = mode === "cod" ? "cod" : "upi";
+    if (activeBuyerPaymentMode === "cod") {
+        isCodQrUnlockedByOtp = false;
+        activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+    }
+    renderOrderModalPaymentSection();
+}
+
+function issueNewCodDeliveryOtp() {
+    activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+    isCodQrUnlockedByOtp = false;
+    renderOrderModalPaymentSection();
+}
+
+function verifyCodDeliveryOtp() {
+    const otpInput = document.getElementById("codDeliveryOtpInput");
+    const enteredOtp = ((otpInput && otpInput.value) || "").trim();
+    if (!activeCodDeliveryOtp) {
+        activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+    }
+    if (enteredOtp === activeCodDeliveryOtp) {
+        isCodQrUnlockedByOtp = true;
+        renderOrderModalPaymentSection();
+    } else {
+        isCodQrUnlockedByOtp = false;
+        alert("Incorrect Delivery OTP. Enter the 4-digit OTP shown for delivery verification.");
+    }
+}
+
+function renderOrderModalPaymentSection() {
+    ensureBuyerOrderPaymentBlock();
     const orderModal = document.getElementById("orderModal");
     if (!orderModal) return;
 
-    const qrImg = document.getElementById("buyerOrderQrImg");
-    const payeeEl = document.getElementById("buyerOrderPayeeUpi");
-    const totalEl = document.getElementById("buyerOrderTotalAmount");
-    const upiLink = document.getElementById("buyerOrderUpiIntentLink");
+    const upiBtn = document.getElementById("payModeUpiBtn");
+    const codBtn = document.getElementById("payModeCodBtn");
+    const upiPanel = document.getElementById("buyerUpiPayNowPanel");
+    const codPanel = document.getElementById("buyerCodOtpPanel");
     const qtyInput = document.getElementById("orderQuantity") || orderModal.querySelector('input[type="number"]');
     const prodInput = document.getElementById("orderProductName");
 
@@ -471,19 +511,68 @@ function renderOrderModalPaymentQr() {
     const payeeUpi = getEffectivePayeeUpi();
     const payeeName = getEffectivePayeeName();
     const prodLabel = (prodInput && prodInput.value) || "KarigarAI Craft";
+    const qrData = buildUpiQrUrl(payeeUpi, payeeName, totalAmount, prodLabel);
 
-    const upiUri =
-        "upi://pay?pa=" + encodeURIComponent(payeeUpi) +
-        "&pn=" + encodeURIComponent(payeeName) +
-        "&am=" + encodeURIComponent(String(totalAmount)) +
-        "&cu=INR&tn=" + encodeURIComponent(prodLabel.slice(0, 30));
+    if (upiBtn && codBtn) {
+        if (activeBuyerPaymentMode === "upi") {
+            upiBtn.style.cssText = "padding:9px 10px;border-radius:8px;border:2px solid #d49b35;background:#fef7e8;color:#7c4a03;font-weight:700;font-size:12px;cursor:pointer;";
+            codBtn.style.cssText = "padding:9px 10px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#374151;font-weight:700;font-size:12px;cursor:pointer;";
+        } else {
+            codBtn.style.cssText = "padding:9px 10px;border-radius:8px;border:2px solid #166534;background:#f0fdf4;color:#166534;font-weight:700;font-size:12px;cursor:pointer;";
+            upiBtn.style.cssText = "padding:9px 10px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#374151;font-weight:700;font-size:12px;cursor:pointer;";
+        }
+    }
 
-    const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" + encodeURIComponent(upiUri);
-
-    if (qrImg) qrImg.src = qrUrl;
-    if (payeeEl) payeeEl.innerText = payeeUpi;
-    if (totalEl) totalEl.innerText = "₹" + totalAmount.toLocaleString("en-IN") + " (" + qty + " × ₹" + activeOrderUnitPrice.toLocaleString("en-IN") + ")";
-    if (upiLink) upiLink.href = upiUri;
+    if (activeBuyerPaymentMode === "upi") {
+        if (upiPanel) {
+            upiPanel.style.display = "block";
+            upiPanel.innerHTML =
+                '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;">' +
+                    '<img src="' + qrData.qrUrl + '" alt="Pay Now UPI QR" style="width:120px;height:120px;border-radius:8px;border:1px solid #d1d5db;padding:4px;">' +
+                    '<div style="flex:1;min-width:165px;font-size:12px;color:#374151;">' +
+                        '<div style="font-weight:700;font-size:13px;color:#111827;margin-bottom:4px;">Order Place Pannradhukku Munnaadi Scan Panni Pay Pannunga</div>' +
+                        '<div><strong>Payee UPI (GPay/Paytm):</strong> ' + payeeUpi + '</div>' +
+                        '<div style="margin-top:2px;"><strong>Amount:</strong> <span style="font-weight:700;color:#166534;">₹' + totalAmount.toLocaleString("en-IN") + '</span> (' + qty + ' × ₹' + activeOrderUnitPrice.toLocaleString("en-IN") + ')</div>' +
+                        '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:underline;">Open GPay / Paytm / UPI App</a>' +
+                    '</div>' +
+                '</div>' +
+                '<label for="buyerOrderUtrInput" style="display:block;margin-top:10px;margin-bottom:4px;font-size:12px;font-weight:600;">12-Digit UPI UTR Number (Required After Payment)</label>' +
+                '<input type="text" id="buyerOrderUtrInput" maxlength="12" inputmode="numeric" pattern="\\d{12}" placeholder="Enter 12-digit UTR number" style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;letter-spacing:1px;">';
+        }
+        if (codPanel) codPanel.style.display = "none";
+    } else {
+        if (upiPanel) upiPanel.style.display = "none";
+        if (codPanel) {
+            codPanel.style.display = "block";
+            if (!activeCodDeliveryOtp) {
+                activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+            }
+            codPanel.innerHTML =
+                '<div style="padding:10px;border:1px solid #d1fae5;border-radius:8px;background:#fff;font-size:12px;color:#374151;">' +
+                    '<div style="font-weight:700;font-size:13px;color:#111827;">Cash on Delivery — Delivery Partner GPay OTP Gate</div>' +
+                    '<div style="margin-top:4px;color:#4b5563;">Delivery partner product kodukkumbodhu GPay-la pay panna OTP verify pannunga. OTP correct-a irundha dhaan GPay scan QR unlock aagum.</div>' +
+                    '<div style="margin-top:8px;padding:8px;border-radius:6px;background:#f9fafb;border:1px dashed #9ca3af;display:flex;justify-content:space-between;align-items:center;">' +
+                        '<span><strong>Delivery OTP:</strong> <span style="font-size:14px;letter-spacing:2px;color:#166534;">' + activeCodDeliveryOtp + '</span></span>' +
+                        '<button type="button" onclick="issueNewCodDeliveryOtp()" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;font-size:11px;font-weight:600;cursor:pointer;">New OTP</button>' +
+                    '</div>' +
+                    '<div style="display:flex;gap:8px;margin-top:8px;">' +
+                        '<input type="text" id="codDeliveryOtpInput" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit OTP" style="flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;">' +
+                        '<button type="button" onclick="verifyCodDeliveryOtp()" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Verify OTP & Unlock GPay QR</button>' +
+                    '</div>' +
+                    (isCodQrUnlockedByOtp
+                        ? '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e5e7eb;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+                              '<img src="' + qrData.qrUrl + '" alt="COD Delivery GPay QR" style="width:120px;height:120px;border-radius:8px;border:1px solid #166534;padding:4px;">' +
+                              '<div style="flex:1;min-width:160px;">' +
+                                  '<div style="font-weight:700;color:#166534;">✓ OTP Verified — GPay / UPI Scan QR Unlocked</div>' +
+                                  '<div style="margin-top:2px;"><strong>Payee UPI:</strong> ' + payeeUpi + '</div>' +
+                                  '<div style="margin-top:2px;"><strong>Collectible Amount:</strong> ₹' + totalAmount.toLocaleString("en-IN") + '</div>' +
+                                  '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:underline;">Open GPay for Delivery Payment</a>' +
+                              '</div>' +
+                          '</div>'
+                        : '<div style="margin-top:10px;font-size:12px;color:#92400e;">🔒 GPay Scan QR locked. Enter the 4-digit OTP above to unlock scan option for delivery payment.</div>') +
+                '</div>';
+        }
+    }
 }
 
 /* ================= SELLER NOTIFICATIONS ================= */
@@ -1370,10 +1459,12 @@ function orderProduct(name, price) {
         addrInput.value = currentUser.deliveryAddress;
     }
 
-    ensureBuyerOrderQrBlock();
-    const utrInput = document.getElementById("buyerOrderUtrInput");
-    if (utrInput) utrInput.value = "";
-    renderOrderModalPaymentQr();
+    activeBuyerPaymentMode = "upi";
+    isCodQrUnlockedByOtp = false;
+    activeCodDeliveryOtp = null;
+
+    ensureBuyerOrderPaymentBlock();
+    renderOrderModalPaymentSection();
 
     if (modal) modal.classList.remove("hidden");
 }
@@ -1392,21 +1483,29 @@ async function handleOrderSubmit(event) {
     const addrElem = document.getElementById("orderAddress") || (orderModal && orderModal.querySelector("textarea"));
     const qty = Math.max(1, Number((qtyElem && qtyElem.value) || 1));
     const address = ((addrElem && addrElem.value) || "").trim();
-    const utrInput = document.getElementById("buyerOrderUtrInput");
-    const utr = ((utrInput && utrInput.value) || "").trim();
     const buyerName = (currentUser && currentUser.name) || "Buyer";
     const buyerEmail = (currentUser && currentUser.contact) || "";
 
-    if (!/^\d{12}$/.test(utr)) {
-        alert("Please enter a valid 12-digit UPI UTR number after scanning the QR.");
-        if (utrInput) utrInput.focus();
-        return;
-    }
+    let utr = "";
+    let orderStatus = "Placed (COD)";
 
-    if (usedBuyerOrderUtrs.has(utr)) {
-        alert("This 12-digit UTR number has already been used for another order.");
-        if (utrInput) utrInput.focus();
-        return;
+    if (activeBuyerPaymentMode === "upi") {
+        const utrInput = document.getElementById("buyerOrderUtrInput");
+        utr = ((utrInput && utrInput.value) || "").trim();
+
+        if (!/^\d{12}$/.test(utr)) {
+            alert("Please enter a valid 12-digit UPI UTR number after scanning the QR.");
+            if (utrInput) utrInput.focus();
+            return;
+        }
+        if (usedBuyerOrderUtrs.has(utr)) {
+            alert("This 12-digit UTR number has already been used for another order.");
+            if (utrInput) utrInput.focus();
+            return;
+        }
+        orderStatus = "Paid & Placed (UPI)";
+    } else {
+        orderStatus = isCodQrUnlockedByOtp ? "COD (GPay QR Unlocked via OTP)" : "Cash on Delivery (Pending Delivery OTP Scan)";
     }
 
     const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
@@ -1461,18 +1560,21 @@ async function handleOrderSubmit(event) {
         productName: name,
         price: price,
         totalAmount: totalAmount,
+        paymentMode: activeBuyerPaymentMode === "cod" ? "COD" : "UPI",
+        codDeliveryOtp: activeBuyerPaymentMode === "cod" ? activeCodDeliveryOtp : null,
+        codQrUnlockedByOtp: activeBuyerPaymentMode === "cod" ? isCodQrUnlockedByOtp : false,
         payeeUpi: payeeUpi,
-        utr: utr,
+        utr: utr || null,
         qty: qty,
         remainingStock: updatedStock,
         address: address,
         buyerName: buyerName,
         buyerEmail: buyerEmail,
-        status: "Paid & Placed",
+        status: orderStatus,
         createdAt: Date.now()
     };
 
-    usedBuyerOrderUtrs.add(utr);
+    if (utr) usedBuyerOrderUtrs.add(utr);
     knownOrderIds.add(orderRecord.id);
 
     if (db) {
@@ -1488,11 +1590,15 @@ async function handleOrderSubmit(event) {
 
     addSellerNotification(
         "New Order: " + name + " (" + qty + " pcs)",
-        "Ordered by " + buyerName + " (₹" + totalAmount.toLocaleString("en-IN") + " · UTR: " + utr + ") · Ship to: " + address
+        "Ordered by " + buyerName + " · " + orderRecord.paymentMode + " (₹" + totalAmount.toLocaleString("en-IN") + (utr ? " · UTR: " + utr : "") + ") · Ship to: " + address
     );
 
     closeOrderModal();
-    alert("🎉 Order Placed & Payment Recorded (UTR: " + utr + ")! Shipping to: " + address);
+    if (activeBuyerPaymentMode === "upi") {
+        alert("🎉 Order Placed & Payment Recorded (UTR: " + utr + ")! Shipping to: " + address);
+    } else {
+        alert("🚚 Cash on Delivery Order Placed! Delivery OTP (" + activeCodDeliveryOtp + ") will unlock GPay QR at delivery. Shipping to: " + address);
+    }
 }
 
 /* ================= SELLER WORKSPACES ================= */
@@ -1627,8 +1733,8 @@ function calculatePrice() {
 document.addEventListener("DOMContentLoaded", function() {
     readProductsFromStorage();
     ensureBuyerAddressFieldInModal();
-    ensureBuyerOrderQrBlock();
-    renderOrderModalPaymentQr();
+    ensureBuyerOrderPaymentBlock();
+    renderOrderModalPaymentSection();
     startRealtimeFirestoreProductsSync();
     startRealtimeFirestoreOrdersSync();
     startRealtimeSellerPayoutSync();
