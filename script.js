@@ -408,14 +408,13 @@ function renderSellerPayoutQrPreview() {
 
 function ensureBuyerOrderQrBlock() {
     const orderModal = document.getElementById("orderModal");
-    const addrInput = document.getElementById("orderAddress");
-    if (!orderModal || !addrInput) return null;
+    if (!orderModal) return null;
 
     let qrBox = document.getElementById("buyerOrderPaymentQrBlock");
     if (!qrBox) {
         qrBox = document.createElement("div");
         qrBox.id = "buyerOrderPaymentQrBlock";
-        qrBox.style.cssText = "margin-top:14px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fdfbf7;text-align:left;";
+        qrBox.style.cssText = "margin-top:14px;margin-bottom:12px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fdfbf7;text-align:left;";
         qrBox.innerHTML =
             '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
                 '<img id="buyerOrderQrImg" src="" alt="Seller UPI Payment QR" style="width:124px;height:124px;border-radius:8px;border:1px solid #d1d5db;background:#fff;padding:4px;">' +
@@ -428,10 +427,24 @@ function ensureBuyerOrderQrBlock() {
             '</div>' +
             '<label for="buyerOrderUtrInput" style="display:block;margin-top:10px;margin-bottom:4px;font-size:12px;font-weight:600;">12-Digit UPI UTR / Transaction Reference</label>' +
             '<input type="text" id="buyerOrderUtrInput" maxlength="12" inputmode="numeric" pattern="\\d{12}" placeholder="Enter 12-digit UTR after payment" required style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;letter-spacing:1px;">';
-        addrInput.parentNode.insertBefore(qrBox, addrInput.nextSibling);
+
+        const form = orderModal.querySelector("form") || orderModal.querySelector(".modal-content") || orderModal;
+        const addrInput =
+            document.getElementById("orderAddress") ||
+            orderModal.querySelector("textarea") ||
+            orderModal.querySelector('input[placeholder*="Address" i], input[placeholder*="Location" i]');
+        const submitBtn = orderModal.querySelector('button[type="submit"]');
+
+        if (addrInput && addrInput.parentNode) {
+            addrInput.parentNode.insertBefore(qrBox, addrInput.nextSibling);
+        } else if (submitBtn && submitBtn.parentNode) {
+            submitBtn.parentNode.insertBefore(qrBox, submitBtn);
+        } else {
+            form.appendChild(qrBox);
+        }
     }
 
-    const qtyInput = document.getElementById("orderQuantity");
+    const qtyInput = document.getElementById("orderQuantity") || orderModal.querySelector('input[type="number"]');
     if (qtyInput && !qtyInput.getAttribute("data-qr-bound")) {
         qtyInput.setAttribute("data-qr-bound", "1");
         qtyInput.addEventListener("input", renderOrderModalPaymentQr);
@@ -443,11 +456,14 @@ function ensureBuyerOrderQrBlock() {
 
 function renderOrderModalPaymentQr() {
     ensureBuyerOrderQrBlock();
+    const orderModal = document.getElementById("orderModal");
+    if (!orderModal) return;
+
     const qrImg = document.getElementById("buyerOrderQrImg");
     const payeeEl = document.getElementById("buyerOrderPayeeUpi");
     const totalEl = document.getElementById("buyerOrderTotalAmount");
     const upiLink = document.getElementById("buyerOrderUpiIntentLink");
-    const qtyInput = document.getElementById("orderQuantity");
+    const qtyInput = document.getElementById("orderQuantity") || orderModal.querySelector('input[type="number"]');
     const prodInput = document.getElementById("orderProductName");
 
     const qty = Math.max(1, Number((qtyInput && qtyInput.value) || 1));
@@ -1341,8 +1357,8 @@ function orderProduct(name, price) {
     const modal = document.getElementById("orderModal");
     const nameInput = document.getElementById("orderProductName");
     const priceInput = document.getElementById("orderProductPrice");
-    const qtyInput = document.getElementById("orderQuantity");
-    const addrInput = document.getElementById("orderAddress");
+    const qtyInput = document.getElementById("orderQuantity") || (modal && modal.querySelector('input[type="number"]'));
+    const addrInput = document.getElementById("orderAddress") || (modal && modal.querySelector("textarea"));
 
     const parsedPrice = Number(String(price || "").replace(/[^\d]/g, ""));
     activeOrderUnitPrice = parsedPrice > 0 ? parsedPrice : 1250;
@@ -1369,10 +1385,13 @@ function closeOrderModal() {
 
 async function handleOrderSubmit(event) {
     event.preventDefault();
+    const orderModal = document.getElementById("orderModal");
     const name = (document.getElementById("orderProductName") || {}).value || "Craft Item";
     const price = (document.getElementById("orderProductPrice") || {}).value || "";
-    const qty = Math.max(1, Number((document.getElementById("orderQuantity") || {}).value) || 1);
-    const address = ((document.getElementById("orderAddress") || {}).value || "").trim();
+    const qtyElem = document.getElementById("orderQuantity") || (orderModal && orderModal.querySelector('input[type="number"]'));
+    const addrElem = document.getElementById("orderAddress") || (orderModal && orderModal.querySelector("textarea"));
+    const qty = Math.max(1, Number((qtyElem && qtyElem.value) || 1));
+    const address = ((addrElem && addrElem.value) || "").trim();
     const utrInput = document.getElementById("buyerOrderUtrInput");
     const utr = ((utrInput && utrInput.value) || "").trim();
     const buyerName = (currentUser && currentUser.name) || "Buyer";
@@ -1608,6 +1627,8 @@ function calculatePrice() {
 document.addEventListener("DOMContentLoaded", function() {
     readProductsFromStorage();
     ensureBuyerAddressFieldInModal();
+    ensureBuyerOrderQrBlock();
+    renderOrderModalPaymentQr();
     startRealtimeFirestoreProductsSync();
     startRealtimeFirestoreOrdersSync();
     startRealtimeSellerPayoutSync();
