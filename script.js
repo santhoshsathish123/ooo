@@ -1120,5 +1120,19 @@ async function sendEmailOtp() {
         }
 
         if (otpRow) otpRow.style.display = "flex";
-        if (statusText) {
-            statusText.style.
+           if (statusText) {
+    statusText.style.color = "#166534";
+    statusText.innerText = "✓ OTP sent! / OTP அனுப்பியாச்சு.";
+}
+}
+
+window.addEventListener("click", function(event) {
+    const authModal = document.getElementById("authModal");
+    const orderModal = document.getElementById("orderModal");
+    const bulkOrderModal = document.getElementById("bulkOrderModal");
+    const rechargeModal = document.getElementById("karigarRechargeModal");
+    if (event.target === authModal) closeAuthModal();
+    if (event.target === orderModal) closeOrderModal();
+    if (event.target === bulkOrderModal) closeBulkOrderModal();
+    if (event.target === rechargeModal) closeKarigarRechargeModal();
+});
