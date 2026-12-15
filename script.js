@@ -148,7 +148,6 @@ function getFirestoreDb() {
 
 function sanitizeImageForFirestore(imgData) {
     if (!imgData || typeof imgData !== "string") return null;
-    // Firestore max document size is 1 MiB (~1,048,576 bytes); keep base64 under ~750 KB
     if (imgData.length > 750000) {
         return compressDataUrlForCloud(imgData);
     }
@@ -1930,7 +1929,6 @@ async function publishSellerProduct() {
         createdAt: nowTs
     };
 
-    // Optimistic local update
     customSellerProducts.unshift(newProduct);
     saveProductsToStorage();
 
@@ -1944,7 +1942,6 @@ async function publishSellerProduct() {
     renderCustomProductsToBuyerGrid();
     filterBuyerProducts();
 
-    // Save to Firestore 'products' collection for live Incognito & cross-browser sync
     const db = getFirestoreDb();
     if (db) {
         try {
