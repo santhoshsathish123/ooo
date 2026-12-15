@@ -1,7 +1,7 @@
 /* ===================================================================
    KARIGARAI PROTOTYPE — 100% PURE HTML/CSS/JAVASCRIPT IMPLEMENTATION
    Role-Based Views (Buyer: Products Only | Seller: AI Tools & Studio)
-   Smart India Hackathon Demo
+   Live Cloud Sync via Firebase Firestore ('products' collection)
 =================================================================== */
 
 // Firebase Config (From Firebase Project: karigarai-1c185)
@@ -19,7 +19,7 @@ if (typeof firebase !== "undefined" && !firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
 }
 
-// Google Apps Script Web App URL for 6-Digit Email OTP (New Deployment)
+// Google Apps Script Web App URL for 6-Digit Email OTP
 const GOOGLE_OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxPTmVFLmHt3gDOkSfT37CN3H9pXsrHmRObuBy-NcdSehFOVL__rR7g4NIib8__UBnA/exec";
 
 // Commission & Admin UPI Scanner Config (First 9 orders free; Order 10+ is uncapped 2% of product price)
@@ -32,6 +32,7 @@ const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V6:";
 const SELLER_PAYOUT_QR_KEY = "karigar_seller_payout_upi_v1";
 const VERIFIED_EMAILS_KEY = "karigar_verified_emails_v1";
 const CUSTOM_PRODUCTS_KEY = "karigar_custom_products";
+const FIRESTORE_PRODUCTS_COLLECTION = "products";
 
 let generatedEmailOtp = null;
 let otpExpiryTime = 0;
@@ -42,6 +43,7 @@ let isSellerAadhaarValid = false;
 let activeBuyerPaymentMode = "gpay"; // "gpay" or "cod"
 let activeCodDeliveryOtp = null;
 let isCodQrUnlockedByOtp = false;
+let unsubscribeFirestoreProducts = null;
 
 let verifiedEmailsList = [];
 try {
@@ -78,7 +80,7 @@ function markEmailAsVerified(email) {
 
 function loadKarigarWalletState() {
     const fallback = {
-        lockedRole: null, // "seller" or "buyer" once logged in
+        lockedRole: null,
         completedSellerOrders: 0,
         walletBalance: 0,
         usedUtrs: [],
@@ -115,7 +117,6 @@ function saveKarigarWalletState() {
     renderKarigarTopRightBox();
 }
 
-// First launch always requires login + OTP approval (or already verified email on repeat login)
 let currentUser = null;
 
 let customSellerProducts = [];
@@ -129,6 +130,49 @@ let currentProcessedImage = null;
 let voiceTranslationData = { original: "", english: "", hindi: "" };
 let domTextNodes = [];
 let originalDomTexts = new Map();
+
+
+/* ================= FIRESTORE + LOCALSTORAGE PRODUCT SYNC ================= */
+
+function getFirestoreDb() {
+    if (
+        typeof firebase !== "undefined" &&
+        firebase.apps &&
+        firebase.apps.length &&
+        typeof firebase.firestore === "function"
+    ) {
+        return firebase.firestore();
+    }
+    return null;
+}
+
+function sanitizeImageForFirestore(imgData) {
+    if (!imgData || typeof imgData !== "string") return null;
+    // Firestore max document size is 1 MiB (~1,048,576 bytes); keep base64 under ~750 KB
+    if (imgData.length > 750000) {
+        return compressDataUrlForCloud(imgData);
+    }
+    return imgData;
+}
+
+function compressDataUrlForCloud(dataUrl) {
+    try {
+        const img = new Image();
+        img.src = dataUrl;
+        if (!img.complete || !img.naturalWidth) return null;
+        const canvas = document.createElement("canvas");
+        const maxDim = 600;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.72);
+        return compressed.length <= 750000 ? compressed : null;
+    } catch (e) {
+        return null;
+    }
+}
 
 function readProductsFromStorage() {
     try {
@@ -155,11 +199,59 @@ function saveProductsToStorage() {
         }));
         try {
             localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(lightweightProducts));
-            customSellerProducts = lightweightProducts;
         } catch (innerErr) {
             console.warn("Storage full:", innerErr);
         }
     }
+}
+
+function startRealtimeFirestoreProductsSync() {
+    const db = getFirestoreDb();
+    if (!db) {
+        console.warn("Firestore SDK not loaded—using localStorage fallback.");
+        readProductsFromStorage();
+        renderCustomProductsToBuyerGrid();
+        ensureSellerPublishedProductsBox();
+        return;
+    }
+
+    if (typeof unsubscribeFirestoreProducts === "function") {
+        return;
+    }
+
+    unsubscribeFirestoreProducts = db
+        .collection(FIRESTORE_PRODUCTS_COLLECTION)
+        .onSnapshot(
+            (snapshot) => {
+                const cloudItems = [];
+                snapshot.forEach((doc) => {
+                    const data = doc.data() || {};
+                    cloudItems.push({
+                        id: doc.id,
+                        name: data.name || "Handcrafted Artisan Craft",
+                        subtitle: data.subtitle || "Handcrafted · Verified Artisan",
+                        price: Number(data.price) || 1250,
+                        category: data.category || detectCraftCategory(data.name || ""),
+                        stock: Math.max(0, Number(data.stock ?? 1)),
+                        image: data.image || null,
+                        createdAt: Number(data.createdAt) || 0
+                    });
+                });
+
+                cloudItems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                customSellerProducts = cloudItems;
+                saveProductsToStorage();
+
+                renderCustomProductsToBuyerGrid();
+                ensureSellerPublishedProductsBox();
+            },
+            (error) => {
+                console.error("Firestore realtime sync error:", error);
+                readProductsFromStorage();
+                renderCustomProductsToBuyerGrid();
+                ensureSellerPublishedProductsBox();
+            }
+        );
 }
 
 // Built-in Comprehensive UI Translation Dictionaries (Instant & Offline-Safe)
@@ -370,11 +462,9 @@ function ensureSellerPublishedProductsBox() {
         sellerQuick.appendChild(pubBox);
     }
 
-    readProductsFromStorage();
-
     if (!customSellerProducts || customSellerProducts.length === 0) {
         pubBox.innerHTML = `
-            <strong>🛒 Published Products (Seller View)</strong>
+            <strong>🛒 Published Products (Cloud Live)</strong>
             <p style="margin:6px 0 0;font-size:13px;color:#6b7280;">No products published yet. Fill out the catalog/pricing details and click Publish Product.</p>
         `;
         return pubBox;
@@ -382,7 +472,7 @@ function ensureSellerPublishedProductsBox() {
 
     pubBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
-            <strong>🛒 Published Products (${customSellerProducts.length} Live for Buyers)</strong>
+            <strong>🛒 Published Products (${customSellerProducts.length} Live Across All Browsers)</strong>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
             ${customSellerProducts.map(prod => {
@@ -453,15 +543,22 @@ function saveSellerNotifications() {
 
 function addSellerNotification(title, detail) {
     const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    sellerNotifications.unshift({
+    const notifObj = {
         id: "notif_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
         title,
         detail,
         time: nowTime,
-        read: false
-    });
+        read: false,
+        createdAt: Date.now()
+    };
+    sellerNotifications.unshift(notifObj);
     saveSellerNotifications();
     renderSellerNotifications();
+
+    const db = getFirestoreDb();
+    if (db) {
+        db.collection("notifications").doc(notifObj.id).set(notifObj).catch(() => {});
+    }
 }
 
 function setNotificationFilter(filterType, buttonElem) {
@@ -1127,7 +1224,7 @@ function quickLogin(role) {
         }
     }
 
-    const emailVal = (contactInput ? contactInput.value.trim() : "");
+    const emailVal = contactInput ? contactInput.value.trim() : "";
     const alreadyVerified = isEmailAlreadyVerified(emailVal);
 
     if (!alreadyVerified && (!isEmailOtpVerified || lastOtpEmail !== emailVal.toLowerCase())) {
@@ -1247,6 +1344,7 @@ function applyUserLogin(role, name, contact, deliveryAddress = "") {
 
     persistAllAppState();
     updateUIRole();
+    startRealtimeFirestoreProductsSync();
 
     const roleName = finalRole === "seller" ? "Artisan / Seller" : "Buyer / Retailer";
     alert(
@@ -1695,7 +1793,7 @@ function verifyCodDeliveryOtpAndOpenQr() {
 }
 
 
-/* ================= BUYER & SELLER PRODUCT SYNC ================= */
+/* ================= BUYER & SELLER PRODUCT SYNC (FIRESTORE) ================= */
 
 function detectCraftCategory(nameText) {
     const lower = (nameText || "").toLowerCase();
@@ -1724,17 +1822,23 @@ function detectCraftCategory(nameText) {
     return "textile";
 }
 
-function deleteCustomProduct(productId) {
-    readProductsFromStorage();
+async function deleteCustomProduct(productId) {
     customSellerProducts = customSellerProducts.filter(item => item.id !== productId);
     saveProductsToStorage();
     renderCustomProductsToBuyerGrid();
     ensureSellerPublishedProductsBox();
+
+    const db = getFirestoreDb();
+    if (db) {
+        try {
+            await db.collection(FIRESTORE_PRODUCTS_COLLECTION).doc(productId).delete();
+        } catch (err) {
+            console.error("Firestore delete error:", err);
+        }
+    }
 }
 
 function renderCustomProductsToBuyerGrid() {
-    readProductsFromStorage();
-
     const grid = document.getElementById("productsGrid") || document.querySelector(".products-grid");
     const noResultsBox = document.getElementById("noSearchResultsBox");
     if (!grid) return;
@@ -1800,9 +1904,7 @@ function renderCustomProductsToBuyerGrid() {
     filterBuyerProducts();
 }
 
-function publishSellerProduct() {
-    readProductsFromStorage();
-
+async function publishSellerProduct() {
     const nameElem = document.getElementById("productName");
     const descElem = document.getElementById("productDescription");
     const priceElem = document.getElementById("recommendedPrice");
@@ -1814,17 +1916,21 @@ function publishSellerProduct() {
     const numericPrice = Number(priceText.replace(/[^\d]/g, "")) || 1250;
     const userStock = Math.max(0, Number(stockElem && stockElem.value) || 1);
     const category = detectCraftCategory(rawName + " " + rawDesc);
+    const cloudSafeImage = sanitizeImageForFirestore(currentProcessedImage);
+    const nowTs = Date.now();
 
     const newProduct = {
-        id: "prod_" + Date.now(),
+        id: "prod_" + nowTs,
         name: rawName,
         subtitle: rawDesc.slice(0, 65),
         price: numericPrice,
         category: category,
         stock: userStock,
-        image: currentProcessedImage || null
+        image: cloudSafeImage,
+        createdAt: nowTs
     };
 
+    // Optimistic local update
     customSellerProducts.unshift(newProduct);
     saveProductsToStorage();
 
@@ -1838,11 +1944,39 @@ function publishSellerProduct() {
     renderCustomProductsToBuyerGrid();
     filterBuyerProducts();
 
-    alert(
-        `🎉 Product Published! / ப்ராடக்ட் பப்ளிஷ் ஆயிடுச்சு!\n\n` +
-        `"${newProduct.name}" (₹${newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) ` +
-        `is now shown on Seller side and live for Buyers in Available Handmade Crafts.`
-    );
+    // Save to Firestore 'products' collection for live Incognito & cross-browser sync
+    const db = getFirestoreDb();
+    if (db) {
+        try {
+            await db.collection(FIRESTORE_PRODUCTS_COLLECTION).doc(newProduct.id).set({
+                id: newProduct.id,
+                name: newProduct.name,
+                subtitle: newProduct.subtitle,
+                price: newProduct.price,
+                category: newProduct.category,
+                stock: newProduct.stock,
+                image: newProduct.image,
+                sellerName: (currentUser && currentUser.name) || "Verified Artisan",
+                createdAt: newProduct.createdAt
+            });
+            alert(
+                `🎉 Product Published to Cloud! / ப்ராடக்ட் பப்ளிஷ் ஆயிடுச்சு!\n\n` +
+                `"${newProduct.name}" (₹${newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) ` +
+                `is now live across all browsers & Incognito windows!`
+            );
+        } catch (err) {
+            console.error("Firestore publish error:", err);
+            alert(
+                `Saved locally, but Firestore returned an error: ${err.message}\n` +
+                `(Check Firestore Rules tab if permission-denied appears.)`
+            );
+        }
+    } else {
+        alert(
+            `🎉 Product Published! / ப்ராடக்ட் பப்ளிஷ் ஆயிடுச்சு!\n\n` +
+            `"${newProduct.name}" (₹${newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs)`
+        );
+    }
 }
 
 function setCategoryFilter(category, buttonElement) {
@@ -1931,7 +2065,7 @@ function closeOrderModal() {
     if (modal) modal.classList.add("hidden");
 }
 
-function handleOrderSubmit(event) {
+async function handleOrderSubmit(event) {
     event.preventDefault();
 
     if (activeBuyerPaymentMode === "cod" && !isCodQrUnlockedByOtp) {
@@ -1941,8 +2075,6 @@ function handleOrderSubmit(event) {
         );
         return;
     }
-
-    readProductsFromStorage();
 
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
@@ -1968,22 +2100,49 @@ function handleOrderSubmit(event) {
         karigarWallet.walletBalance -= commissionDue;
     }
 
+    const db = getFirestoreDb();
     const targetProd = customSellerProducts.find(p => p.name === name);
     if (targetProd) {
         if (qty > targetProd.stock) {
             alert(`Only ${targetProd.stock} pcs available in stock for "${name}".`);
             return;
         }
-        targetProd.stock = Math.max(0, targetProd.stock - qty);
+        const nextStock = Math.max(0, targetProd.stock - qty);
+        targetProd.stock = nextStock;
         saveProductsToStorage();
         renderCustomProductsToBuyerGrid();
         ensureSellerPublishedProductsBox();
+
+        if (db && targetProd.id) {
+            db.collection(FIRESTORE_PRODUCTS_COLLECTION)
+                .doc(targetProd.id)
+                .update({ stock: nextStock })
+                .catch(err => console.warn("Firestore stock update error:", err));
+        }
     }
 
     karigarWallet.completedSellerOrders += 1;
     saveKarigarWalletState();
 
     const modeLabel = activeBuyerPaymentMode === "cod" ? "COD + QR" : "GPay";
+    if (db) {
+        const orderId = "order_" + Date.now();
+        db.collection("orders")
+            .doc(orderId)
+            .set({
+                id: orderId,
+                productName: name,
+                unitPrice: price,
+                quantity: qty,
+                totalAmount: totalOrderValue,
+                paymentMode: modeLabel,
+                buyerName,
+                address,
+                createdAt: Date.now()
+            })
+            .catch(() => {});
+    }
+
     addSellerNotification(
         `New Order (${modeLabel}): ${name} (${qty} pcs)`,
         `Ordered by ${buyerName} at ${price} each · Ship to: ${address}`
@@ -2018,12 +2177,9 @@ function openWorkspace(id) {
 
     hideAllWorkspaces();
 
-    const section =
-        document.getElementById(id);
-
+    const section = document.getElementById(id);
     if (section) {
         section.classList.remove("hidden");
-
         setTimeout(() => {
             section.scrollIntoView({
                 behavior: "smooth",
@@ -2065,19 +2221,13 @@ function openMarket() {
 /* ================= IMAGE PREVIEW ================= */
 
 function previewImage(event) {
-    const file =
-        event.target.files[0];
-
+    const file = event.target.files[0];
     if (!file) return;
 
-    const reader =
-        new FileReader();
-
+    const reader = new FileReader();
     reader.onload = function(e) {
-        const preview =
-            document.getElementById("preview");
-        const message =
-            document.getElementById("uploadMessage");
+        const preview = document.getElementById("preview");
+        const message = document.getElementById("uploadMessage");
 
         originalPreviewSrc = e.target.result;
         currentProcessedImage = originalPreviewSrc;
@@ -2112,7 +2262,6 @@ function applyBackgroundRemoval(imageElement) {
 
     canvas.width = w;
     canvas.height = h;
-
     ctx.drawImage(imageElement, 0, 0, w, h);
 
     const imgData = ctx.getImageData(0, 0, w, h);
@@ -2175,7 +2324,6 @@ function applyLightingCorrection(imageElement) {
 
     canvas.width = w;
     canvas.height = h;
-
     ctx.drawImage(imageElement, 0, 0, w, h);
 
     const imgData = ctx.getImageData(0, 0, w, h);
@@ -2485,81 +2633,30 @@ async function generateCatalog() {
 /* ================= DYNAMIC PRICING ================= */
 
 function calculatePrice() {
-    const material =
-        Number(
-            document.getElementById(
-                "materialCost"
-            ).value
-        ) || 0;
+    const material = Number(document.getElementById("materialCost").value) || 0;
+    const labour = Number(document.getElementById("labourCost").value) || 0;
+    const other = Number(document.getElementById("otherCost").value) || 0;
 
-    const labour =
-        Number(
-            document.getElementById(
-                "labourCost"
-            ).value
-        ) || 0;
-
-    const other =
-        Number(
-            document.getElementById(
-                "otherCost"
-            ).value
-        ) || 0;
-
-    const totalCost =
-        material +
-        labour +
-        other;
-
+    const totalCost = material + labour + other;
     const marketMultiplier = 1.35;
+    const recommended = Math.round(totalCost * marketMultiplier);
 
-    const recommended =
-        Math.round(
-            totalCost *
-            marketMultiplier
-        );
+    document.getElementById("recommendedPrice").innerText = "₹" + recommended.toLocaleString("en-IN");
 
-    document.getElementById(
-        "recommendedPrice"
-    ).innerText =
-        "₹" +
-        recommended.toLocaleString("en-IN");
-
-    const range =
-        document.querySelectorAll(
-            ".price-range strong"
-        );
-
-    const low =
-        Math.round(
-            recommended * .85
-        );
-
-    const high =
-        Math.round(
-            recommended * 1.17
-        );
+    const range = document.querySelectorAll(".price-range strong");
+    const low = Math.round(recommended * 0.85);
+    const high = Math.round(recommended * 1.17);
 
     if (range.length >= 3) {
-        range[0].innerText =
-            "₹" +
-            low.toLocaleString("en-IN");
-
-        range[1].innerText =
-            "₹" +
-            recommended.toLocaleString("en-IN");
-
-        range[2].innerText =
-            "₹" +
-            high.toLocaleString("en-IN");
+        range[0].innerText = "₹" + low.toLocaleString("en-IN");
+        range[1].innerText = "₹" + recommended.toLocaleString("en-IN");
+        range[2].innerText = "₹" + high.toLocaleString("en-IN");
     }
 
     alert(
         "AI Market Analysis Complete!\n\n" +
-        "Production Cost: ₹" +
-        totalCost.toLocaleString("en-IN") +
-        "\nRecommended Price: ₹" +
-        recommended.toLocaleString("en-IN")
+        "Production Cost: ₹" + totalCost.toLocaleString("en-IN") +
+        "\nRecommended Price: ₹" + recommended.toLocaleString("en-IN")
     );
 }
 
@@ -2666,6 +2763,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     readProductsFromStorage();
     ensureBuyerAddressFieldInModal();
     ensureSellerPayoutQrSection();
+    startRealtimeFirestoreProductsSync();
 
     if (typeof firebase !== "undefined" && firebase.apps.length) {
         try {
