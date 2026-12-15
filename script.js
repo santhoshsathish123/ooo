@@ -30,6 +30,7 @@ const VERIFIED_EMAILS_KEY = "karigar_verified_emails_v1";
 const CUSTOM_PRODUCTS_KEY = "karigar_custom_products";
 const FIRESTORE_PRODUCTS_COLLECTION = "products";
 const FIRESTORE_ORDERS_COLLECTION = "orders";
+const FIRESTORE_PAYOUT_DOC_PATH = ["settings", "seller_payout"];
 
 let generatedEmailOtp = null;
 let otpExpiryTime = 0;
@@ -42,8 +43,11 @@ let activeCodDeliveryOtp = null;
 let isCodQrUnlockedByOtp = false;
 let unsubscribeFirestoreProducts = null;
 let unsubscribeFirestoreOrders = null;
+let unsubscribeSellerPayout = null;
 let knownOrderIds = new Set();
 let hasLoadedInitialOrders = false;
+let activeOrderUnitPrice = 1250;
+let usedBuyerOrderUtrs = new Set();
 
 let verifiedEmailsList = [];
 try {
@@ -91,6 +95,7 @@ function loadKarigarWalletState() {
 let karigarWallet = loadKarigarWalletState();
 let karigarSelectedTopup = 200;
 let sellerPayoutUpi = "";
+let sellerPayoutName = KARIGAR_UPI_NAME;
 try {
     sellerPayoutUpi = localStorage.getItem(SELLER_PAYOUT_QR_KEY) || "";
 } catch (e) {}
@@ -125,6 +130,16 @@ function getFirestoreDb() {
         return firebase.firestore();
     }
     return null;
+}
+
+function getEffectivePayeeUpi() {
+    const cleaned = (sellerPayoutUpi || "").trim();
+    return cleaned && cleaned.indexOf("@") !== -1 ? cleaned : KARIGAR_UPI_ID;
+}
+
+function getEffectivePayeeName() {
+    const cleaned = (sellerPayoutName || "").trim();
+    return cleaned || KARIGAR_UPI_NAME;
 }
 
 function readProductsFromStorage() {
@@ -204,10 +219,12 @@ function startRealtimeFirestoreOrdersSync() {
                         knownOrderIds.add(orderId);
 
                         const orderData = change.doc.data() || {};
+                        if (orderData.utr) usedBuyerOrderUtrs.add(String(orderData.utr).trim());
                         if (hasLoadedInitialOrders) {
                             const title = "New Order: " + (orderData.productName || "Craft Item") + " (" + (orderData.qty || 1) + " pcs)";
                             const detail = "Ordered by " + (orderData.buyerName || "Buyer") +
                                 (orderData.price ? " · " + orderData.price : "") +
+                                (orderData.utr ? " · UTR: " + orderData.utr : "") +
                                 (orderData.address ? " · Ship to: " + orderData.address : "");
                             addSellerNotification(title, detail);
                         }
@@ -217,6 +234,38 @@ function startRealtimeFirestoreOrdersSync() {
             },
             function(error) {
                 console.warn("Firestore orders sync note:", error);
+            }
+        );
+}
+
+function startRealtimeSellerPayoutSync() {
+    const db = getFirestoreDb();
+    if (!db) return;
+    if (typeof unsubscribeSellerPayout === "function") return;
+
+    unsubscribeSellerPayout = db
+        .collection(FIRESTORE_PAYOUT_DOC_PATH[0])
+        .doc(FIRESTORE_PAYOUT_DOC_PATH[1])
+        .onSnapshot(
+            function(docSnap) {
+                if (!docSnap || !docSnap.exists) return;
+                const data = docSnap.data() || {};
+                if (data.upiId) {
+                    sellerPayoutUpi = String(data.upiId).trim();
+                    try { localStorage.setItem(SELLER_PAYOUT_QR_KEY, sellerPayoutUpi); } catch (e) {}
+                }
+                if (data.payeeName) {
+                    sellerPayoutName = String(data.payeeName).trim();
+                }
+                const inputEl = document.getElementById("sellerPayoutUpiInput");
+                if (inputEl && sellerPayoutUpi && document.activeElement !== inputEl) {
+                    inputEl.value = sellerPayoutUpi;
+                }
+                renderSellerPayoutQrPreview();
+                renderOrderModalPaymentQr();
+            },
+            function(error) {
+                console.warn("Firestore payout sync note:", error);
             }
         );
 }
@@ -309,7 +358,7 @@ function ensureSellerPublishedProductsBox() {
     return pubBox;
 }
 
-function saveSellerPayoutUpi() {
+async function saveSellerPayoutUpi() {
     const inputEl = document.getElementById("sellerPayoutUpiInput");
     const upiVal = (inputEl ? inputEl.value : "").trim();
     if (!upiVal || upiVal.indexOf("@") === -1) {
@@ -317,16 +366,35 @@ function saveSellerPayoutUpi() {
         return;
     }
     sellerPayoutUpi = upiVal;
+    sellerPayoutName = (currentUser && currentUser.name) || KARIGAR_UPI_NAME;
     persistAllAppState();
     renderSellerPayoutQrPreview();
-    alert("Seller UPI QR saved!");
+    renderOrderModalPaymentQr();
+
+    const db = getFirestoreDb();
+    if (db) {
+        try {
+            await db
+                .collection(FIRESTORE_PAYOUT_DOC_PATH[0])
+                .doc(FIRESTORE_PAYOUT_DOC_PATH[1])
+                .set({
+                    upiId: sellerPayoutUpi,
+                    payeeName: sellerPayoutName,
+                    updatedAt: Date.now()
+                });
+        } catch (err) {
+            console.warn("Firestore payout save note:", err);
+        }
+    }
+
+    alert("Seller UPI QR saved & synced!");
 }
 
 function renderSellerPayoutQrPreview() {
     const previewEl = document.getElementById("sellerPayoutQrPreview");
     if (!previewEl) return;
     if (!sellerPayoutUpi) {
-        previewEl.innerHTML = '<span style="font-size:12px;color:#92400e;">⚠️ Seller UPI ID not saved yet.</span>';
+        previewEl.innerHTML = '<span style="font-size:12px;color:#92400e;">⚠️ Seller UPI ID not saved yet. Using default fallback (' + KARIGAR_UPI_ID + ') for checkout QR.</span>';
         return;
     }
     const upiUri = "upi://pay?pa=" + encodeURIComponent(sellerPayoutUpi) + "&pn=" + encodeURIComponent((currentUser && currentUser.name) || "KarigarAI Seller") + "&cu=INR";
@@ -334,6 +402,72 @@ function renderSellerPayoutQrPreview() {
     previewEl.innerHTML =
         '<img src="' + qrUrl + '" alt="Seller Payment QR" style="width:120px;height:120px;border-radius:8px;border:1px solid #e5e7eb;">' +
         '<div style="font-size:13px;"><div><strong>Active Seller UPI:</strong> ' + sellerPayoutUpi + '</div></div>';
+}
+
+/* ================= BUYER ORDER MODAL UPI QR & UTR ================= */
+
+function ensureBuyerOrderQrBlock() {
+    const form = document.querySelector("#orderModal .auth-form");
+    const addrInput = document.getElementById("orderAddress");
+    if (!form || !addrInput) return null;
+
+    let qrBox = document.getElementById("buyerOrderPaymentQrBlock");
+    if (!qrBox) {
+        qrBox = document.createElement("div");
+        qrBox.id = "buyerOrderPaymentQrBlock";
+        qrBox.style.cssText = "margin-top:14px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fdfbf7;text-align:left;";
+        qrBox.innerHTML =
+            '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+                '<img id="buyerOrderQrImg" src="" alt="Seller UPI Payment QR" style="width:124px;height:124px;border-radius:8px;border:1px solid #d1d5db;background:#fff;padding:4px;">' +
+                '<div style="flex:1;min-width:170px;font-size:12px;color:#374151;">' +
+                    '<div style="font-weight:700;font-size:13px;color:#111827;margin-bottom:4px;">Scan QR to Pay Seller</div>' +
+                    '<div><strong>Payee UPI:</strong> <span id="buyerOrderPayeeUpi"></span></div>' +
+                    '<div style="margin-top:2px;"><strong>Total Amount:</strong> <span id="buyerOrderTotalAmount" style="font-weight:700;color:#166534;"></span></div>' +
+                    '<a id="buyerOrderUpiIntentLink" href="#" style="display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:#2563eb;text-decoration:underline;">Open UPI App</a>' +
+                '</div>' +
+            '</div>' +
+            '<label for="buyerOrderUtrInput" style="display:block;margin-top:10px;margin-bottom:4px;font-size:12px;font-weight:600;">12-Digit UPI UTR / Transaction Reference</label>' +
+            '<input type="text" id="buyerOrderUtrInput" maxlength="12" inputmode="numeric" pattern="\\d{12}" placeholder="Enter 12-digit UTR after payment" required style="width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;letter-spacing:1px;">';
+        addrInput.parentNode.insertBefore(qrBox, addrInput.nextSibling);
+    }
+
+    const qtyInput = document.getElementById("orderQuantity");
+    if (qtyInput && !qtyInput.getAttribute("data-qr-bound")) {
+        qtyInput.setAttribute("data-qr-bound", "1");
+        qtyInput.addEventListener("input", renderOrderModalPaymentQr);
+        qtyInput.addEventListener("change", renderOrderModalPaymentQr);
+    }
+
+    return qrBox;
+}
+
+function renderOrderModalPaymentQr() {
+    ensureBuyerOrderQrBlock();
+    const qrImg = document.getElementById("buyerOrderQrImg");
+    const payeeEl = document.getElementById("buyerOrderPayeeUpi");
+    const totalEl = document.getElementById("buyerOrderTotalAmount");
+    const upiLink = document.getElementById("buyerOrderUpiIntentLink");
+    const qtyInput = document.getElementById("orderQuantity");
+    const prodInput = document.getElementById("orderProductName");
+
+    const qty = Math.max(1, Number((qtyInput && qtyInput.value) || 1));
+    const totalAmount = Math.max(1, Math.round(activeOrderUnitPrice * qty));
+    const payeeUpi = getEffectivePayeeUpi();
+    const payeeName = getEffectivePayeeName();
+    const prodLabel = (prodInput && prodInput.value) || "KarigarAI Craft";
+
+    const upiUri =
+        "upi://pay?pa=" + encodeURIComponent(payeeUpi) +
+        "&pn=" + encodeURIComponent(payeeName) +
+        "&am=" + encodeURIComponent(String(totalAmount)) +
+        "&cu=INR&tn=" + encodeURIComponent(prodLabel.slice(0, 30));
+
+    const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" + encodeURIComponent(upiUri);
+
+    if (qrImg) qrImg.src = qrUrl;
+    if (payeeEl) payeeEl.innerText = payeeUpi;
+    if (totalEl) totalEl.innerText = "₹" + totalAmount.toLocaleString("en-IN") + " (" + qty + " × ₹" + activeOrderUnitPrice.toLocaleString("en-IN") + ")";
+    if (upiLink) upiLink.href = upiUri;
 }
 
 /* ================= SELLER NOTIFICATIONS ================= */
@@ -903,6 +1037,7 @@ function applyUserLogin(role, name, contact, deliveryAddress) {
     updateUIRole();
     startRealtimeFirestoreProductsSync();
     startRealtimeFirestoreOrdersSync();
+    startRealtimeSellerPayoutSync();
     alert("Welcome, " + name + "! Logged in as " + finalRole.toUpperCase() + ".");
 }
 
@@ -1209,12 +1344,21 @@ function orderProduct(name, price) {
     const qtyInput = document.getElementById("orderQuantity");
     const addrInput = document.getElementById("orderAddress");
 
+    const parsedPrice = Number(String(price || "").replace(/[^\d]/g, ""));
+    activeOrderUnitPrice = parsedPrice > 0 ? parsedPrice : 1250;
+
     if (nameInput) nameInput.value = name;
-    if (priceInput) priceInput.value = price;
+    if (priceInput) priceInput.value = price || ("₹" + activeOrderUnitPrice.toLocaleString("en-IN"));
     if (qtyInput) qtyInput.value = "1";
     if (addrInput && currentUser && currentUser.deliveryAddress && !addrInput.value) {
         addrInput.value = currentUser.deliveryAddress;
     }
+
+    ensureBuyerOrderQrBlock();
+    const utrInput = document.getElementById("buyerOrderUtrInput");
+    if (utrInput) utrInput.value = "";
+    renderOrderModalPaymentQr();
+
     if (modal) modal.classList.remove("hidden");
 }
 
@@ -1229,8 +1373,22 @@ async function handleOrderSubmit(event) {
     const price = (document.getElementById("orderProductPrice") || {}).value || "";
     const qty = Math.max(1, Number((document.getElementById("orderQuantity") || {}).value) || 1);
     const address = ((document.getElementById("orderAddress") || {}).value || "").trim();
+    const utrInput = document.getElementById("buyerOrderUtrInput");
+    const utr = ((utrInput && utrInput.value) || "").trim();
     const buyerName = (currentUser && currentUser.name) || "Buyer";
     const buyerEmail = (currentUser && currentUser.contact) || "";
+
+    if (!/^\d{12}$/.test(utr)) {
+        alert("Please enter a valid 12-digit UPI UTR number after scanning the QR.");
+        if (utrInput) utrInput.focus();
+        return;
+    }
+
+    if (usedBuyerOrderUtrs.has(utr)) {
+        alert("This 12-digit UTR number has already been used for another order.");
+        if (utrInput) utrInput.focus();
+        return;
+    }
 
     const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
     if (targetProd && qty > targetProd.stock) {
@@ -1276,20 +1434,26 @@ async function handleOrderSubmit(event) {
         ensureSellerPublishedProductsBox();
     }
 
+    const payeeUpi = getEffectivePayeeUpi();
+    const totalAmount = Math.max(1, Math.round(activeOrderUnitPrice * qty));
     const orderRecord = {
         id: "order_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
         productId: targetProd ? targetProd.id : null,
         productName: name,
         price: price,
+        totalAmount: totalAmount,
+        payeeUpi: payeeUpi,
+        utr: utr,
         qty: qty,
         remainingStock: updatedStock,
         address: address,
         buyerName: buyerName,
         buyerEmail: buyerEmail,
-        status: "Placed",
+        status: "Paid & Placed",
         createdAt: Date.now()
     };
 
+    usedBuyerOrderUtrs.add(utr);
     knownOrderIds.add(orderRecord.id);
 
     if (db) {
@@ -1305,11 +1469,11 @@ async function handleOrderSubmit(event) {
 
     addSellerNotification(
         "New Order: " + name + " (" + qty + " pcs)",
-        "Ordered by " + buyerName + (price ? " at " + price : "") + (address ? " · Ship to: " + address : "")
+        "Ordered by " + buyerName + " (₹" + totalAmount.toLocaleString("en-IN") + " · UTR: " + utr + ") · Ship to: " + address
     );
 
     closeOrderModal();
-    alert("🎉 Order Placed Successfully! Shipping to: " + address);
+    alert("🎉 Order Placed & Payment Recorded (UTR: " + utr + ")! Shipping to: " + address);
 }
 
 /* ================= SELLER WORKSPACES ================= */
@@ -1446,6 +1610,7 @@ document.addEventListener("DOMContentLoaded", function() {
     ensureBuyerAddressFieldInModal();
     startRealtimeFirestoreProductsSync();
     startRealtimeFirestoreOrdersSync();
+    startRealtimeSellerPayoutSync();
     updateUIRole();
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
