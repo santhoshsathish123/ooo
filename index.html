@@ -12,1183 +12,736 @@
 </head>
 <body>
 
-<!-- ================= HEADER ================= -->
-
-<header class="navbar">
-
-    <div class="brand">
-        <div class="brand-icon">✦</div>
-
-        <div>
-            <h2>KarigarAI</h2>
-            <span>Smart Business for Artisans</span>
-        </div>
-    </div>
-
-    <div class="nav-right">
-
-        <select id="languageSelect">
-            <option value="en">English</option>
-            <option value="hi">हिन्दी</option>
-            <option value="ta">தமிழ்</option>
-        </select>
-
-        <div class="profile" onclick="openAuthModal()" title="Click to switch user role / profile">
-            <div class="profile-avatar" id="headerAvatar">A</div>
-            <div class="profile-meta">
-                <span class="user-name" id="headerUserName">Artisan</span>
-                <span class="user-role-badge" id="headerRoleBadge">Seller</span>
+    <!-- ================= HEADER ================= -->
+    <header class="navbar">
+        <div class="brand">
+            <div class="brand-icon">✦</div>
+            <div>
+                <h2>KarigarAI</h2>
+                <span>Smart Business for Artisans</span>
             </div>
         </div>
 
-    </div>
+        <div class="nav-right">
+            <select id="languageSelect" aria-label="Select Language">
+                <option value="en">English</option>
+                <option value="hi">हिन्दी</option>
+                <option value="ta">தமிழ்</option>
+            </select>
 
-</header>
-
-
-<!-- ================= MAIN ================= -->
-
-<main>
-
-
-<!-- ================= ROLE CONTEXT BANNER ================= -->
-
-<div class="role-notification" id="roleNotification">
-    <div class="role-notif-content">
-        <span class="notif-icon" id="notifIcon">✦</span>
-        <span id="roleNotifText">Logged in as <strong>Artisan (Seller Mode)</strong>. AI business tools are active.</span>
-    </div>
-    <button type="button" class="switch-role-btn" onclick="openAuthModal()">
-        ⇄ Switch User Mode
-    </button>
-</div>
-
-
-<!-- ================= HERO ================= -->
-
-<section class="hero" id="heroSection">
-
-    <div class="hero-content">
-
-        <div class="ai-label" id="heroBadge">
-            <span>✦</span>
-            AI-POWERED BUSINESS MANAGER
-        </div>
-
-        <h1 id="heroTitle">
-            Turn your craft<br>
-            into a <span>digital business.</span>
-        </h1>
-
-        <p id="heroSubtitle">
-            Create professional product listings,
-            discover competitive prices and reach
-            buyers across India — with the power of AI.
-        </p>
-
-        <button type="button" class="primary-btn" id="heroActionBtn" onclick="handleHeroAction()">
-            <span>＋</span>
-            Add New Product
-        </button>
-
-    </div>
-
-
-    <div class="hero-visual">
-
-        <div class="floating-card card-one" id="heroCardOne">
-            <span>✦</span>
-            AI Catalog
-            <strong>Generated</strong>
-        </div>
-
-        <div class="artisan-circle">
-            <div class="craft-symbol">♢</div>
-        </div>
-
-        <div class="floating-card card-two" id="heroCardTwo">
-            <span>₹</span>
-            Smart Price
-            <strong>₹1,250</strong>
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= SELLER ONLY: STATS ================= -->
-
-<section class="stats seller-only" id="sellerStats">
-
-    <div>
-        <strong>12</strong>
-        <span>Products Listed</span>
-    </div>
-
-    <div>
-        <strong>₹28.4K</strong>
-        <span>Potential Sales</span>
-    </div>
-
-    <div>
-        <strong>156</strong>
-        <span>Buyer Views</span>
-    </div>
-
-    <div>
-        <strong>4.8 ★</strong>
-        <span>Product Rating</span>
-    </div>
-
-</section>
-
-
-<!-- ================= SELLER ONLY: QUICK ACTIONS & ORDER NOTIFICATIONS ================= -->
-
-<section class="section seller-only" id="sellerQuickActions">
-
-    <div class="buyer-filter-card" id="sellerNotificationsBox" style="margin-top: 0; margin-bottom: 28px;">
-        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <strong>🔔 Order &amp; Bulk Notifications</strong>
-                <span id="sellerUnreadBadge" style="padding: 3px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 700;">0 Unread</span>
-            </div>
-            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-                <button type="button" class="pill active" id="notifFilterAll" onclick="setNotificationFilter('all', this)">All</button>
-                <button type="button" class="pill" id="notifFilterUnread" onclick="setNotificationFilter('unread', this)">Unread</button>
-                <button type="button" class="pill" id="notifFilterRead" onclick="setNotificationFilter('read', this)">Read</button>
-                <button type="button" class="pill" onclick="markAllNotificationsRead()">Mark All Read</button>
+            <div class="profile" onclick="openAuthModal()" title="Click to check user role / profile">
+                <div class="profile-avatar" id="headerAvatar">A</div>
+                <div class="profile-meta">
+                    <span class="user-name" id="headerUserName">Artisan</span>
+                    <span class="user-role-badge" id="headerRoleBadge">Seller</span>
+                </div>
             </div>
         </div>
-        <div id="sellerNotificationsList" style="display: grid; gap: 10px;"></div>
-    </div>
+    </header>
 
-    <div class="section-heading">
-        <div>
-            <p class="eyebrow">YOUR AI ASSISTANT</p>
-            <h2>What would you like to do?</h2>
-        </div>
-    </div>
+    <!-- ================= MAIN ================= -->
+    <main>
 
-    <div class="quick-tools-grid">
-
-        <div class="action-card" onclick="openStudio()">
-            <div class="action-top">
-                <div class="action-icon studio">📷</div>
-                <span class="arrow">↗</span>
+        <!-- ================= ROLE CONTEXT BANNER ================= -->
+        <div class="role-notification" id="roleNotification">
+            <div class="role-notif-content">
+                <span class="notif-icon" id="notifIcon">✦</span>
+                <span id="roleNotifText">Logged in as <strong>Artisan (Seller Mode)</strong>. AI business tools are active.</span>
             </div>
-            <h3>AI Image Studio</h3>
-            <p>
-                Turn ordinary product photos into
-                professional e-commerce images.
-            </p>
-            <div class="feature-tag">
-                Background Removal · Lighting · Crop
-            </div>
-        </div>
-
-        <div class="action-card" onclick="openCatalog()">
-            <div class="action-top">
-                <div class="action-icon catalog">✎</div>
-                <span class="arrow">↗</span>
-            </div>
-            <h3>Smart Catalog</h3>
-            <p>
-                Describe your product in your
-                regional language and let AI do the rest.
-            </p>
-            <div class="feature-tag">
-                Voice · Translation · SEO
-            </div>
-        </div>
-
-        <div class="action-card" onclick="openPricing()">
-            <div class="action-top">
-                <div class="action-icon pricing">₹</div>
-                <span class="arrow">↗</span>
-            </div>
-            <h3>Dynamic Pricing</h3>
-            <p>
-                Get an AI-powered competitive price
-                based on costs and market trends.
-            </p>
-            <div class="feature-tag">
-                Market · Cost · Demand
-            </div>
-        </div>
-
-        <div class="action-card" onclick="openBulkOrders()">
-            <div class="action-top">
-                <div class="action-icon market">📦</div>
-                <span class="arrow">↗</span>
-            </div>
-            <h3>Bulk Orders</h3>
-            <p>
-                Set wholesale minimums and manage
-                incoming bulk buyer inquiries.
-            </p>
-            <div class="feature-tag">
-                Wholesale · MOQ · Quotes
-            </div>
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= BUYER ONLY: SEARCH & CATEGORY FILTER ================= -->
-
-<section class="section buyer-only hidden" id="buyerFilterSection">
-
-    <div class="buyer-filter-card">
-
-        <div class="search-bar-wrap">
-            <span class="search-icon">🔍</span>
-            <input type="text" id="buyerSearchInput" placeholder="Search authentic handmade crafts (e.g. bamboo, silk saree, clay pot)..." oninput="filterBuyerProducts()">
-        </div>
-
-        <div class="category-pills">
-            <button type="button" class="pill active" onclick="setCategoryFilter('all', this)">All Crafts</button>
-            <button type="button" class="pill" onclick="setCategoryFilter('bamboo', this)">🎋 Bamboo &amp; Cane</button>
-            <button type="button" class="pill" onclick="setCategoryFilter('textile', this)">🧵 Handloom &amp; Silk</button>
-            <button type="button" class="pill" onclick="setCategoryFilter('pottery', this)">🏺 Clay &amp; Terracotta</button>
-            <button type="button" class="pill" onclick="setCategoryFilter('metal', this)">🪔 Brass &amp; Metal</button>
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= PRODUCTS SECTION (Available Products for Buyer / Inventory for Seller) ================= -->
-
-<section class="section" id="productsSection">
-
-    <div class="section-heading">
-
-        <div>
-            <p class="eyebrow" id="inventoryEyebrow">YOUR INVENTORY</p>
-            <h2 id="inventoryTitle">My Products</h2>
-        </div>
-
-        <div class="heading-actions">
-            <button type="button" class="text-btn" id="viewAllBtn">
-                View All →
+            <button type="button" class="switch-role-btn" onclick="openAuthModal()">
+                ⇄ Account &amp; Role Status
             </button>
         </div>
 
-    </div>
+        <!-- ================= HERO ================= -->
+        <section class="hero" id="heroSection">
+            <div class="hero-content">
+                <div class="ai-label" id="heroBadge">
+                    <span>✦</span>
+                    AI-POWERED BUSINESS MANAGER
+                </div>
 
+                <h1 id="heroTitle">
+                    Turn your craft<br>
+                    into a <span>digital business.</span>
+                </h1>
 
-    <div class="products" id="productsGrid">
-    </div>
-
-    <div id="noSearchResultsBox" class="hidden" style="text-align: center; padding: 36px 16px; color: #6b7280; font-size: 16px; font-weight: 600;">
-        No results found
-    </div>
-
-</section>
-
-
-<!-- ================= BUYER ONLY: DIRECT ARTISAN CLUSTER SOURCING ================= -->
-
-<section class="section buyer-only hidden" id="buyerSourcingSection">
-
-    <div class="section-heading">
-
-        <div>
-            <p class="eyebrow">B2B DIRECT SOURCING</p>
-            <h2>Verified Artisan Clusters</h2>
-        </div>
-
-        <button type="button" class="text-btn" onclick="openBulkOrderModal('Custom Bulk Sourcing')">
-            Request Custom Bulk Quote →
-        </button>
-
-    </div>
-
-
-    <div class="buyer-sourcing-grid">
-
-        <div class="sourcing-card">
-            <div class="sourcing-badge">✦ VERIFIED CLUSTER</div>
-            <div class="sourcing-img basket-thumb"></div>
-            <h3>Assam Bamboo Craft Cooperative</h3>
-            <p>45 Master Weavers · Guwahati, Assam</p>
-            <div class="sourcing-stats">
-                <span>Min Order: <strong id="clusterMoqBamboo">20 pcs</strong></span>
-                <span>Lead Time: <strong id="clusterLeadBamboo">7 days</strong></span>
-            </div>
-            <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Assam Bamboo Craft Cooperative')">
-                Contact Cooperative &amp; Order
-            </button>
-        </div>
-
-        <div class="sourcing-card">
-            <div class="sourcing-badge">✦ VERIFIED CLUSTER</div>
-            <div class="sourcing-img textile-thumb"></div>
-            <h3>Varanasi Handloom Weavers Guild</h3>
-            <p>60 Traditional Looms · Varanasi, UP</p>
-            <div class="sourcing-stats">
-                <span>Min Order: <strong id="clusterMoqTextile">10 pcs</strong></span>
-                <span>Lead Time: <strong id="clusterLeadTextile">10 days</strong></span>
-            </div>
-            <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Varanasi Handloom Weavers Guild')">
-                Contact Cooperative &amp; Order
-            </button>
-        </div>
-
-        <div class="sourcing-card">
-            <div class="sourcing-badge">✦ VERIFIED CLUSTER</div>
-            <div class="sourcing-img pottery-thumb"></div>
-            <h3>Bankura Terracotta Potter Guild</h3>
-            <p>35 Master Potters · Bishnupur, WB</p>
-            <div class="sourcing-stats">
-                <span>Min Order: <strong id="clusterMoqPottery">50 pcs</strong></span>
-                <span>Lead Time: <strong id="clusterLeadPottery">5 days</strong></span>
-            </div>
-            <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Bankura Terracotta Potter Guild')">
-                Contact Cooperative &amp; Order
-            </button>
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= SELLER WORKSPACES ================= -->
-
-<!-- ================= AI STUDIO ================= -->
-
-<section id="studio" class="workspace seller-only hidden">
-
-    <div class="workspace-header">
-
-        <div>
-            <p class="eyebrow">STEP 01</p>
-            <h2>AI Image Studio</h2>
-            <p>
-                Make your product photo ready for online selling.
-            </p>
-        </div>
-
-        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
-
-    </div>
-
-
-    <div class="studio-layout">
-
-        <label class="upload-area">
-
-            <input
-                type="file"
-                id="imageInput"
-                accept="image/*"
-                onchange="previewImage(event)"
-            >
-
-            <div id="uploadMessage">
-
-                <div class="upload-icon">📷</div>
-
-                <h3>Upload Product Photo</h3>
-
-                <p>
-                    Take a photo or choose one from your device
+                <p id="heroSubtitle">
+                    Create professional product listings,
+                    discover competitive prices and reach
+                    buyers across India — with the power of AI.
                 </p>
 
-                <span class="upload-button">
-                    Choose Photo
-                </span>
-
-            </div>
-
-            <img id="preview" class="image-preview hidden" alt="Product Preview">
-
-        </label>
-
-
-        <div class="ai-tools">
-
-            <h3>AI Enhancement</h3>
-
-            <div class="tool">
-
-                <div>
-                    <strong>Background Removal</strong>
-                    <small>Remove unwanted surroundings</small>
-                </div>
-
-                <label class="switch">
-                    <input type="checkbox" id="bgRemovalToggle" checked>
-                    <span></span>
-                </label>
-
-            </div>
-
-
-            <div class="tool">
-
-                <div>
-                    <strong>Lighting Correction</strong>
-                    <small>Improve brightness and clarity</small>
-                </div>
-
-                <label class="switch">
-                    <input type="checkbox" id="lightingToggle" checked>
-                    <span></span>
-                </label>
-
-            </div>
-
-
-            <div class="tool">
-
-                <div>
-                    <strong>E-commerce Format</strong>
-                    <small>Optimize image dimensions</small>
-                </div>
-
-                <label class="switch">
-                    <input type="checkbox" id="ecommerceToggle" checked>
-                    <span></span>
-                </label>
-
-            </div>
-
-
-            <button
-                type="button"
-                class="primary-btn full"
-                onclick="enhanceImage()"
-            >
-                ✦ Enhance with AI
-            </button>
-
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= CATALOG ================= -->
-
-<section id="catalog" class="workspace seller-only hidden">
-
-    <div class="workspace-header">
-
-        <div>
-            <p class="eyebrow">STEP 02</p>
-            <h2>Multilingual Auto-Cataloger</h2>
-            <p>
-                Tell us about your product. AI will create the listing.
-            </p>
-        </div>
-
-        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
-
-    </div>
-
-
-    <div class="catalog-input">
-
-        <label>Product Name</label>
-
-        <input
-            id="productName"
-            type="text"
-            placeholder="Example: Handmade Bamboo Basket"
-        >
-
-
-        <div style="display: flex; justify-content: space-between; align-items: center; margin: 18px 0 7px;">
-            <label style="margin: 0;">Describe your product</label>
-            <span id="voiceTranslatingState" class="voice-translating hidden">✦ Translating...</span>
-        </div>
-
-        <div class="voice-box">
-
-            <textarea
-                id="productDescription"
-                placeholder="Type your description or use your voice..."
-            ></textarea>
-
-            <button
-                type="button"
-                class="mic-btn"
-                onclick="startVoice()"
-            >
-                🎙
-            </button>
-
-        </div>
-
-
-        <div class="language-row">
-
-            <div>
-
-                <span>Input Language</span>
-
-                <select id="inputLanguage">
-
-                    <option value="ta-IN">
-                        Tamil — தமிழ்
-                    </option>
-
-                    <option value="hi-IN">
-                        Hindi — हिन्दी
-                    </option>
-
-                    <option value="te-IN">
-                        Telugu — తెలుగు
-                    </option>
-
-                    <option value="en-IN">
-                        English
-                    </option>
-
-                </select>
-
-            </div>
-
-
-            <div class="ai-translation">
-                ✦ AI will generate
-                <strong>English + Hindi</strong>
-                listings
-            </div>
-
-        </div>
-
-
-        <button
-            type="button"
-            class="primary-btn full"
-            onclick="generateCatalog()"
-        >
-            ✦ Generate AI Catalog
-        </button>
-
-    </div>
-
-
-    <div id="catalogResult" class="catalog-result hidden">
-
-        <div class="result-header">
-            <span class="ai-badge">AI GENERATED</span>
-            <h3 id="resultName">
-                Handmade Bamboo Basket
-            </h3>
-        </div>
-
-
-        <div class="description-box">
-
-            <div>
-                <span>ENGLISH</span>
-                <p id="englishDescription"></p>
-            </div>
-
-
-            <div>
-                <span>हिन्दी</span>
-                <p id="hindiDescription"></p>
-            </div>
-
-        </div>
-
-
-        <div>
-
-            <span class="label">SEO KEYWORDS</span>
-
-            <div class="tags" id="keywordTags"></div>
-
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= PRICING ================= -->
-
-<section id="pricing" class="workspace seller-only hidden">
-
-    <div class="workspace-header">
-
-        <div>
-            <p class="eyebrow">STEP 03</p>
-            <h2>Dynamic Pricing Assistant</h2>
-            <p>
-                Get a competitive price recommendation.
-            </p>
-        </div>
-
-        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
-
-    </div>
-
-
-    <div class="pricing-layout">
-
-
-        <div class="cost-form">
-
-            <label>Raw Material Cost</label>
-
-            <input
-                type="number"
-                id="materialCost"
-                value="500"
-            >
-
-
-            <label>Crafting / Labour Cost</label>
-
-            <input
-                type="number"
-                id="labourCost"
-                value="350"
-            >
-
-
-            <label>Other Costs</label>
-
-            <input
-                type="number"
-                id="otherCost"
-                value="100"
-            >
-
-
-            <label>Available Stock (Pieces)</label>
-
-            <input
-                type="number"
-                id="sellerStockInput"
-                value="10"
-                min="0"
-            >
-
-
-            <button
-                type="button"
-                class="primary-btn full"
-                onclick="calculatePrice()"
-            >
-                ✦ Analyze Market Price
-            </button>
-
-        </div>
-
-
-        <div class="price-result">
-
-            <span>AI RECOMMENDED PRICE</span>
-
-            <h1 id="recommendedPrice">
-                ₹1,235
-            </h1>
-
-            <p>
-                Based on estimated market demand,
-                production costs and competitive pricing.
-            </p>
-
-
-            <div class="price-range">
-
-                <div>
-                    <small>LOW</small>
-                    <strong>₹1,050</strong>
-                </div>
-
-                <div class="recommended">
-                    <small>RECOMMENDED</small>
-                    <strong>₹1,235</strong>
-                </div>
-
-                <div>
-                    <small>HIGH</small>
-                    <strong>₹1,450</strong>
-                </div>
-
-            </div>
-
-
-            <div class="confidence">
-                <span>AI Confidence</span>
-                <strong>87%</strong>
-            </div>
-
-            <div class="progress">
-                <div></div>
-            </div>
-
-            <button
-                type="button"
-                class="primary-btn full"
-                style="margin-top: 18px;"
-                onclick="publishSellerProduct()"
-            >
-                ✦ Publish Product
-            </button>
-
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= SELLER BULK ORDERS WORKSPACE ================= -->
-
-<section id="bulkWorkspace" class="workspace seller-only hidden">
-
-    <div class="workspace-header">
-
-        <div>
-            <p class="eyebrow">STEP 04 · WHOLESALE</p>
-            <h2>Bulk Orders &amp; Quotes</h2>
-            <p>
-                Configure your minimum bulk order quantity and manage buyer bulk requests.
-            </p>
-        </div>
-
-        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
-
-    </div>
-
-    <div class="pricing-layout" style="margin-bottom: 24px;">
-
-        <div class="cost-form">
-            <label>Minimum Bulk Order (Pieces)</label>
-            <input type="number" id="sellerBulkMoqInput" value="20" min="1">
-
-            <label>Estimated Dispatch Lead Time (Days)</label>
-            <input type="number" id="sellerBulkLeadInput" value="7" min="1">
-
-            <button type="button" class="primary-btn full" onclick="saveSellerBulkSettings()">
-                Save Bulk Terms
-            </button>
-        </div>
-
-        <div class="price-result">
-            <span>ACTIVE BULK POLICY</span>
-            <h1 id="sellerBulkMoqDisplay">20 pcs</h1>
-            <p id="sellerBulkLeadDisplay">Estimated lead time: 7 days for wholesale orders.</p>
-            <div class="price-range">
-                <div>
-                    <small>INCOMING REQUESTS</small>
-                    <strong id="bulkRequestsCount">0</strong>
-                </div>
-                <div class="recommended">
-                    <small>ACCEPTED</small>
-                    <strong id="bulkAcceptedCount">0</strong>
-                </div>
-                <div>
-                    <small>PENDING</small>
-                    <strong id="bulkPendingCount">0</strong>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <div>
-        <span class="label" style="display: block; margin-bottom: 10px;">INCOMING BUYER BULK REQUESTS</span>
-        <div id="sellerBulkRequestsList" style="display: grid; gap: 12px;"></div>
-    </div>
-
-</section>
-
-
-<!-- ================= MARKET LINK ================= -->
-
-<section id="market" class="workspace seller-only hidden">
-
-    <div class="workspace-header">
-
-        <div>
-            <p class="eyebrow">STEP 04</p>
-            <h2>Market Linkage</h2>
-            <p>
-                Discover potential markets for your products.
-            </p>
-        </div>
-
-        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
-
-    </div>
-
-
-    <div class="market-banner">
-
-        <div>
-
-            <span>✦ AI MARKET MATCH</span>
-
-            <h2>
-                We found 24 potential buyers
-                for your products.
-            </h2>
-
-        </div>
-
-        <strong>24</strong>
-
-    </div>
-
-
-    <div class="buyer-grid">
-
-
-        <div class="buyer-card">
-
-            <div class="buyer-icon">🏪</div>
-
-            <div>
-
-                <h3>Handmade Retail Network</h3>
-
-                <p>
-                    Retailer · 92% Match
-                </p>
-
-                <button type="button">View Opportunity →</button>
-
-            </div>
-
-        </div>
-
-        <div class="buyer-card">
-
-            <div class="buyer-icon">🛒</div>
-
-            <div>
-
-                <h3>Indian Artisan Marketplace</h3>
-
-                <p>
-                    E-commerce · 88% Match
-                </p>
-
-                <button type="button">View Opportunity →</button>
-
-            </div>
-
-        </div>
-
-
-        <div class="buyer-card">
-
-            <div class="buyer-icon">🏛</div>
-
-            <div>
-
-                <h3>Government Marketplace</h3>
-
-                <p>
-                    Institutional · 84% Match
-                </p>
-
-                <button type="button">View Opportunity →</button>
-
-            </div>
-
-        </div>
-
-
-        <div class="buyer-card">
-
-            <div class="buyer-icon">🌎</div>
-
-            <div>
-
-                <h3>International Craft Buyer</h3>
-
-                <p>
-                    Export · 78% Match
-                </p>
-
-                <button type="button">View Opportunity →</button>
-
-            </div>
-
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- ================= IMPACT ================= -->
-
-<section class="impact">
-
-    <div class="impact-text">
-
-        <p class="eyebrow">OUR IMPACT</p>
-
-        <h2>
-            From local craftsmanship
-            to global opportunity.
-        </h2>
-
-        <p>
-            KarigarAI reduces the digital barrier for
-            marginalized artisans and helps them access
-            continuous, year-round markets.
-        </p>
-
-    </div>
-
-
-    <div class="impact-stats">
-
-        <div>
-            <strong>365</strong>
-            <span>Days of Market Access</span>
-        </div>
-
-        <div>
-            <strong>3×</strong>
-            <span>Digital Reach Potential</span>
-        </div>
-
-        <div>
-            <strong>24/7</strong>
-            <span>AI Business Assistance</span>
-        </div>
-
-    </div>
-
-</section>
-
-
-</main>
-
-
-<!-- ================= LOGIN / ROLE MODAL ================= -->
-
-<div class="modal-overlay hidden" id="authModal">
-
-    <div class="modal-card">
-
-        <button type="button" class="modal-close" onclick="closeAuthModal()">×</button>
-
-        <div class="modal-brand">
-            <span class="modal-brand-icon">✦</span>
-            <h2>Welcome to KarigarAI</h2>
-            <p>Select your user role to access personalized tools</p>
-        </div>
-
-        <!-- Role Selector Tabs -->
-        <div class="role-selector">
-
-            <div class="role-card active" id="roleCardSeller" onclick="selectRole('seller')">
-                <div class="role-icon">✦</div>
-                <div class="role-info">
-                    <strong>Artisan / Seller</strong>
-                    <small>AI Studio, Smart Catalog, Dynamic Pricing &amp; Inventory</small>
-                </div>
-            </div>
-
-            <div class="role-card" id="roleCardBuyer" onclick="selectRole('buyer')">
-                <div class="role-icon">🛍</div>
-                <div class="role-info">
-                    <strong>Buyer / Retailer</strong>
-                    <small>Browse Available Products, Wholesale Sourcing &amp; Direct Orders</small>
-                </div>
-            </div>
-
-        </div>
-
-        <!-- Login Form -->
-        <form class="auth-form" onsubmit="handleAuthSubmit(event)">
-
-            <button type="button" id="googleSignInBtn" onclick="loginWithGoogle()" style="width: 100%; padding: 11px; margin-bottom: 12px; border: 1.5px solid #d1d5db; border-radius: 10px; background: #ffffff; color: #1f2937; font-weight: 600; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                <span>G</span> Continue with Google
-            </button>
-
-            <label id="authNameLabel">Your Name / Business Name</label>
-            <input type="text" id="authUserName" value="Ramesh Kumar (Artisan)" required>
-
-            <label id="authContactLabel">Email Address (for 6-Digit OTP)</label>
-            <div style="display: flex; gap: 8px; align-items: stretch;">
-                <input type="email" id="authUserContact" placeholder="name@example.com" required style="flex: 1; margin: 0;">
-                <button type="button" id="sendOtpBtn" onclick="sendEmailOtp()" style="padding: 0 14px; border-radius: 10px; border: 1px solid #d49b35; background: #fef7e8; color: #7c4a03; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">
-                    Send OTP
+                <button type="button" class="primary-btn" id="heroActionBtn" onclick="handleHeroAction()">
+                    <span>＋</span>
+                    Add New Product
                 </button>
             </div>
 
-            <small id="otpStatusText" style="display: block; margin-top: 6px; font-size: 12px; color: #6b7280;"></small>
+            <div class="hero-visual">
+                <div class="floating-card card-one" id="heroCardOne">
+                    <span>✦</span>
+                    AI Catalog
+                    <strong>Generated</strong>
+                </div>
 
-            <div id="otpVerifyRow" style="display: none; gap: 8px; margin-top: 10px; align-items: center;">
-                <input
-                    type="text"
-                    id="otpInput"
-                    maxlength="6"
-                    inputmode="numeric"
-                    placeholder="Enter 6-digit OTP"
-                    style="flex: 1; margin: 0; letter-spacing: 3px; font-weight: 600;"
-                >
-                <button type="button" id="verifyOtpBtn" onclick="verifyEmailOtp()" style="padding: 10px 14px; border-radius: 10px; border: none; background: #166534; color: #ffffff; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">
-                    Verify OTP
+                <div class="artisan-circle">
+                    <div class="craft-symbol">♢</div>
+                </div>
+
+                <div class="floating-card card-two" id="heroCardTwo">
+                    <span>₹</span>
+                    Smart Price
+                    <strong>₹1,250</strong>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= SELLER ONLY: STATS ================= -->
+        <section class="stats seller-only" id="sellerStats">
+            <div>
+                <strong>12</strong>
+                <span>Products Listed</span>
+            </div>
+            <div>
+                <strong>₹28.4K</strong>
+                <span>Potential Sales</span>
+            </div>
+            <div>
+                <strong>156</strong>
+                <span>Buyer Views</span>
+            </div>
+            <div>
+                <strong>4.8 ★</strong>
+                <span>Product Rating</span>
+            </div>
+        </section>
+
+        <!-- ================= SELLER ONLY: QUICK ACTIONS & NOTIFICATIONS ================= -->
+        <section class="section seller-only" id="sellerQuickActions">
+
+            <div class="buyer-filter-card" id="sellerNotificationsBox" style="margin-top: 0; margin-bottom: 28px;">
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;">
+                    <div>
+                        <strong>🔔 Order &amp; Bulk Notifications</strong>
+                        <span id="sellerUnreadBadge" style="margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 700;">0 Unread</span>
+                    </div>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <button type="button" id="notifFilterAll" class="pill active" onclick="setNotificationFilter('all', this)">All</button>
+                        <button type="button" id="notifFilterUnread" class="pill" onclick="setNotificationFilter('unread', this)">Unread</button>
+                        <button type="button" id="notifFilterRead" class="pill" onclick="setNotificationFilter('read', this)">Read</button>
+                        <button type="button" class="pill" onclick="markAllNotificationsRead()">Mark All Read</button>
+                    </div>
+                </div>
+                <div id="sellerNotificationsList" style="display: grid; gap: 8px;"></div>
+            </div>
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">YOUR AI ASSISTANT</p>
+                    <h2>What would you like to do?</h2>
+                </div>
+            </div>
+
+            <div class="actions">
+                <div class="action-card" onclick="openStudio()">
+                    <div class="action-top">
+                        <div class="action-icon studio">📷</div>
+                        <span class="arrow">↗</span>
+                    </div>
+                    <h3>AI Image Studio</h3>
+                    <p>Turn ordinary product photos into professional e-commerce images.</p>
+                    <div class="feature-tag">Background Removal · Lighting · Crop</div>
+                </div>
+
+                <div class="action-card" onclick="openCatalog()">
+                    <div class="action-top">
+                        <div class="action-icon catalog">✎</div>
+                        <span class="arrow">↗</span>
+                    </div>
+                    <h3>Smart Catalog</h3>
+                    <p>Describe your product in your regional language and let AI do the rest.</p>
+                    <div class="feature-tag">Voice · Translation · SEO</div>
+                </div>
+
+                <div class="action-card" onclick="openPricing()">
+                    <div class="action-top">
+                        <div class="action-icon pricing">₹</div>
+                        <span class="arrow">↗</span>
+                    </div>
+                    <h3>Dynamic Pricing</h3>
+                    <p>Get an AI-powered competitive price based on costs and market trends.</p>
+                    <div class="feature-tag">Market · Cost · Demand</div>
+                </div>
+
+                <div class="action-card" onclick="openBulkOrders()">
+                    <div class="action-top">
+                        <div class="action-icon market">📦</div>
+                        <span class="arrow">↗</span>
+                    </div>
+                    <h3>Bulk Orders</h3>
+                    <p>Set wholesale minimums and manage incoming bulk buyer inquiries.</p>
+                    <div class="feature-tag">Wholesale · MOQ · Quotes</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= BUYER ONLY: SEARCH & CATEGORY FILTER ================= -->
+        <section class="section buyer-only hidden" id="buyerFilterSection">
+            <div class="buyer-filter-card">
+                <div class="search-bar-wrap">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="buyerSearchInput" placeholder="Search authentic handmade crafts (e.g. bamboo, silk saree, clay pot)..." oninput="filterBuyerProducts()">
+                </div>
+
+                <div class="category-pills">
+                    <button type="button" class="pill active" onclick="setCategoryFilter('all', this)">All Crafts</button>
+                    <button type="button" class="pill" onclick="setCategoryFilter('bamboo', this)">🎋 Bamboo &amp; Cane</button>
+                    <button type="button" class="pill" onclick="setCategoryFilter('textile', this)">🧵 Handloom &amp; Silk</button>
+                    <button type="button" class="pill" onclick="setCategoryFilter('pottery', this)">🏺 Clay &amp; Terracotta</button>
+                    <button type="button" class="pill" onclick="setCategoryFilter('metal', this)">🪔 Brass &amp; Metal</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= PRODUCTS SECTION ================= -->
+        <section class="section" id="productsSection">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow" id="inventoryEyebrow">YOUR INVENTORY</p>
+                    <h2 id="inventoryTitle">My Products</h2>
+                </div>
+                <div class="heading-actions">
+                    <button type="button" class="text-btn" id="viewAllBtn" onclick="setCategoryFilter('all')">
+                        View All →
+                    </button>
+                </div>
+            </div>
+
+            <div class="products" id="productsGrid"></div>
+
+            <div id="noSearchResultsBox" class="hidden" style="text-align: center; padding: 36px 16px; color: #6b7280; font-size: 16px; font-weight: 600;">
+                No results found
+            </div>
+        </section>
+
+        <!-- ================= BUYER ONLY: DIRECT ARTISAN CLUSTER SOURCING ================= -->
+        <section class="section buyer-only hidden" id="buyerSourcingSection">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">B2B DIRECT SOURCING</p>
+                    <h2>Verified Artisan Clusters</h2>
+                </div>
+                <button type="button" class="text-btn" onclick="openBulkOrderModal('Custom Bulk Sourcing')">
+                    Request Custom Bulk Quote →
                 </button>
             </div>
 
-            <!-- Seller Only: Identity Proof Upload -->
-            <div id="sellerAadhaarBlock" class="seller-only" style="margin-top: 14px; text-align: left;">
-                <label for="sellerAadhaarInput" style="display: block; margin-bottom: 6px;">
-                    Seller Identity Proof (ID Card)
+            <div class="buyer-sourcing-grid">
+                <div class="sourcing-card">
+                    <div class="sourcing-badge">✦ VERIFIED CLUSTER</div>
+                    <div class="sourcing-img basket-thumb"></div>
+                    <h3>Assam Bamboo Craft Cooperative</h3>
+                    <p>45 Master Weavers · Guwahati, Assam</p>
+                    <div class="sourcing-stats">
+                        <span>Min Order: <strong id="clusterMoqBamboo">20 pcs</strong></span>
+                        <span>Lead Time: <strong id="clusterLeadBamboo">7 days</strong></span>
+                    </div>
+                    <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Assam Bamboo Craft Cooperative')">
+                        Contact Cooperative &amp; Order
+                    </button>
+                </div>
+
+                <div class="sourcing-card">
+                    <div class="sourcing-badge">✦ VERIFIED CLUSTER</div>
+                    <div class="sourcing-img textile-thumb"></div>
+                    <h3>Varanasi Handloom Weavers Guild</h3>
+                    <p>60 Traditional Looms · Varanasi, UP</p>
+                    <div class="sourcing-stats">
+                        <span>Min Order: <strong id="clusterMoqTextile">10 pcs</strong></span>
+                        <span>Lead Time: <strong id="clusterLeadTextile">10 days</strong></span>
+                    </div>
+                    <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Varanasi Handloom Weavers Guild')">
+                        Contact Cooperative &amp; Order
+                    </button>
+                </div>
+
+                <div class="sourcing-card">
+                    <div class="sourcing-badge">✦ VERIFIED CLUSTER</div>
+                    <div class="sourcing-img pottery-thumb"></div>
+                    <h3>Bankura Terracotta Potter Guild</h3>
+                    <p>35 Master Potters · Bishnupur, WB</p>
+                    <div class="sourcing-stats">
+                        <span>Min Order: <strong id="clusterMoqPottery">50 pcs</strong></span>
+                        <span>Lead Time: <strong id="clusterLeadPottery">5 days</strong></span>
+                    </div>
+                    <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Bankura Terracotta Potter Guild')">
+                        Contact Cooperative &amp; Order
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= AI STUDIO ================= -->
+        <section id="studio" class="workspace seller-only hidden">
+            <div class="workspace-header">
+                <div>
+                    <p class="eyebrow">STEP 01</p>
+                    <h2>AI Image Studio</h2>
+                    <p>Make your product photo ready for online selling.</p>
+                </div>
+                <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
+            </div>
+
+            <div class="studio-layout">
+                <label class="upload-area">
+                    <input type="file" id="imageInput" accept="image/*" onchange="previewImage(event)">
+                    <div id="uploadMessage">
+                        <div class="upload-icon">📷</div>
+                        <h3>Upload Product Photo</h3>
+                        <p>Take a photo or choose one from your device</p>
+                        <span class="upload-button">Choose Photo</span>
+                    </div>
+                    <img id="preview" class="image-preview hidden" alt="Preview">
                 </label>
 
-                <label for="sellerAadhaarInput" id="sellerAadhaarDropzone" style="display: block; border: 1.5px dashed #d49b35; border-radius: 10px; padding: 12px; text-align: center; cursor: pointer; background: #fdfbf7;">
+                <div class="ai-tools">
+                    <h3>AI Enhancement</h3>
+
+                    <div class="tool">
+                        <div>
+                            <strong>Background Removal</strong>
+                            <small>Remove unwanted surroundings</small>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="bgRemovalToggle" checked>
+                            <span></span>
+                        </label>
+                    </div>
+
+                    <div class="tool">
+                        <div>
+                            <strong>Lighting Correction</strong>
+                            <small>Improve brightness and clarity</small>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="lightingToggle" checked>
+                            <span></span>
+                        </label>
+                    </div>
+
+                    <div class="tool">
+                        <div>
+                            <strong>E-commerce Format</strong>
+                            <small>Optimize image dimensions</small>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="ecommerceToggle" checked>
+                            <span></span>
+                        </label>
+                    </div>
+
+                    <button type="button" class="primary-btn full" onclick="enhanceImage()">
+                        ✦ Enhance with AI
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= CATALOG ================= -->
+        <section id="catalog" class="workspace seller-only hidden">
+            <div class="workspace-header">
+                <div>
+                    <p class="eyebrow">STEP 02</p>
+                    <h2>Multilingual Auto-Cataloger</h2>
+                    <p>Tell us about your product. AI will create the listing.</p>
+                </div>
+                <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
+            </div>
+
+            <div class="catalog-input">
+                <label>Product Name</label>
+                <input id="productName" type="text" placeholder="Example: Handmade Bamboo Basket">
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin: 18px 0 7px;">
+                    <label style="margin: 0;">Describe your product</label>
+                    <span id="voiceTranslatingState" class="voice-translating hidden">✦ Translating...</span>
+                </div>
+
+                <div class="voice-box">
+                    <textarea id="productDescription" placeholder="Type your description or use your voice..."></textarea>
+                    <button type="button" class="mic-btn" onclick="startVoice()">🎙</button>
+                </div>
+
+                <div class="language-row">
+                    <div>
+                        <span>Input Language</span>
+                        <select id="inputLanguage">
+                            <option value="ta-IN">Tamil — தமிழ்</option>
+                            <option value="hi-IN">Hindi — हिन्दी</option>
+                            <option value="te-IN">Telugu — తెలుగు</option>
+                            <option value="en-IN">English</option>
+                        </select>
+                    </div>
+
+                    <div class="ai-translation">
+                        ✦ AI will generate
+                        <strong>English + Hindi</strong>
+                        listings
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" class="primary-btn full" onclick="generateCatalog()">
+                        ✦ Generate AI Catalog
+                    </button>
+                    <button type="button" class="primary-btn full" onclick="publishSellerProduct()">
+                        ✦ Publish Product Now
+                    </button>
+                </div>
+            </div>
+
+            <div id="catalogResult" class="catalog-result hidden">
+                <div class="result-header">
+                    <span class="ai-badge">AI GENERATED</span>
+                    <h3 id="resultName">Handmade Bamboo Basket</h3>
+                </div>
+
+                <div class="description-box">
+                    <div>
+                        <span>ENGLISH</span>
+                        <p id="englishDescription"></p>
+                    </div>
+                    <div>
+                        <span>हिन्दी</span>
+                        <p id="hindiDescription"></p>
+                    </div>
+                </div>
+
+                <div>
+                    <span class="label">SEO KEYWORDS</span>
+                    <div class="tags" id="keywordTags"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= PRICING ================= -->
+        <section id="pricing" class="workspace seller-only hidden">
+            <div class="workspace-header">
+                <div>
+                    <p class="eyebrow">STEP 03</p>
+                    <h2>Dynamic Pricing Assistant</h2>
+                    <p>Get a competitive price recommendation.</p>
+                </div>
+                <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
+            </div>
+
+            <div class="pricing-layout">
+                <div class="cost-form">
+                    <label>Raw Material Cost</label>
+                    <input type="number" id="materialCost" value="500">
+
+                    <label>Crafting / Labour Cost</label>
+                    <input type="number" id="labourCost" value="350">
+
+                    <label>Other Costs</label>
+                    <input type="number" id="otherCost" value="100">
+
+                    <label>Available Stock (Pieces)</label>
+                    <input type="number" id="sellerStockInput" value="10" min="0">
+
+                    <button type="button" class="primary-btn full" onclick="calculatePrice()">
+                        ✦ Analyze Market Price
+                    </button>
+                </div>
+
+                <div class="price-result">
+                    <span>AI RECOMMENDED PRICE</span>
+                    <h1 id="recommendedPrice">₹1,235</h1>
+                    <p>Based on estimated market demand, production costs and competitive pricing.</p>
+
+                    <div class="price-range">
+                        <div>
+                            <small>LOW</small>
+                            <strong>₹1,050</strong>
+                        </div>
+                        <div class="recommended">
+                            <small>RECOMMENDED</small>
+                            <strong>₹1,235</strong>
+                        </div>
+                        <div>
+                            <small>HIGH</small>
+                            <strong>₹1,450</strong>
+                        </div>
+                    </div>
+
+                    <div class="confidence">
+                        <span>AI Confidence</span>
+                        <strong>87%</strong>
+                    </div>
+
+                    <div class="progress">
+                        <div></div>
+                    </div>
+
+                    <button type="button" class="primary-btn full" style="margin-top: 18px;" onclick="publishSellerProduct()">
+                        ✦ Publish Product
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= SELLER BULK ORDERS WORKSPACE ================= -->
+        <section id="bulkWorkspace" class="workspace seller-only hidden">
+            <div class="workspace-header">
+                <div>
+                    <p class="eyebrow">STEP 04 · WHOLESALE</p>
+                    <h2>Bulk Orders &amp; Quotes</h2>
+                    <p>Configure your minimum bulk order quantity and manage buyer bulk requests.</p>
+                </div>
+                <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
+            </div>
+
+            <div class="pricing-layout" style="margin-bottom: 24px;">
+                <div class="cost-form">
+                    <label>Minimum Bulk Order (Pieces)</label>
+                    <input type="number" id="sellerBulkMoqInput" value="20" min="1">
+
+                    <label>Estimated Dispatch Lead Time (Days)</label>
+                    <input type="number" id="sellerBulkLeadInput" value="7" min="1">
+
+                    <button type="button" class="primary-btn full" onclick="saveSellerBulkSettings()">
+                        Save Bulk Terms
+                    </button>
+                </div>
+
+                <div class="price-result">
+                    <span>ACTIVE BULK POLICY</span>
+                    <h1 id="sellerBulkMoqDisplay">20 pcs</h1>
+                    <p id="sellerBulkLeadDisplay">Estimated lead time: 7 days for wholesale orders.</p>
+                    <div class="price-range">
+                        <div>
+                            <small>INCOMING REQUESTS</small>
+                            <strong id="bulkRequestsCount">0</strong>
+                        </div>
+                        <div class="recommended">
+                            <small>ACCEPTED</small>
+                            <strong id="bulkAcceptedCount">0</strong>
+                        </div>
+                        <div>
+                            <small>PENDING</small>
+                            <strong id="bulkPendingCount">0</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <span class="label" style="display: block; margin-bottom: 10px;">INCOMING BUYER BULK REQUESTS</span>
+                <div id="sellerBulkRequestsList" style="display: grid; gap: 12px;"></div>
+            </div>
+        </section>
+
+        <!-- ================= IMPACT ================= -->
+        <section class="impact">
+            <div class="impact-text">
+                <p class="eyebrow">OUR IMPACT</p>
+                <h2>From local craftsmanship to global opportunity.</h2>
+                <p>KarigarAI reduces the digital barrier for marginalized artisans and helps them access continuous, year-round markets.</p>
+            </div>
+
+            <div class="impact-stats">
+                <div>
+                    <strong>365</strong>
+                    <span>Days of Market Access</span>
+                </div>
+                <div>
+                    <strong>3×</strong>
+                    <span>Digital Reach Potential</span>
+                </div>
+                <div>
+                    <strong>24/7</strong>
+                    <span>AI Business Assistance</span>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ================= LOGIN / ROLE MODAL ================= -->
+    <div class="modal-overlay" id="authModal">
+        <div class="modal-card">
+            <button type="button" class="modal-close" onclick="closeAuthModal()">×</button>
+
+            <div class="modal-brand">
+                <span class="modal-brand-icon">✦</span>
+                <h2>Welcome to KarigarAI</h2>
+                <p>Select your user role to access personalized tools</p>
+            </div>
+
+            <div class="role-selector">
+                <div class="role-card active" id="roleCardSeller" onclick="selectRole('seller')">
+                    <div class="role-icon">✦</div>
+                    <div class="role-info">
+                        <strong>Artisan / Seller</strong>
+                        <small>AI Studio, Smart Catalog, Dynamic Pricing &amp; Inventory</small>
+                    </div>
+                </div>
+
+                <div class="role-card" id="roleCardBuyer" onclick="selectRole('buyer')">
+                    <div class="role-icon">🛍</div>
+                    <div class="role-info">
+                        <strong>Buyer / Retailer</strong>
+                        <small>Browse Available Products, Wholesale Sourcing &amp; Direct Orders</small>
+                    </div>
+                </div>
+            </div>
+
+            <form class="auth-form" onsubmit="handleAuthSubmit(event)">
+                <button type="button" id="googleSignInBtn" onclick="loginWithGoogle()" style="width: 100%; padding: 11px; margin-bottom: 12px; border: 1.5px solid #d1d5db; border-radius: 10px; background: #ffffff; color: #1f2937; font-weight: 600; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                    <span>G</span> Continue with Google
+                </button>
+
+                <label id="authNameLabel">Your Name / Business Name</label>
+                <input type="text" id="authUserName" value="Ramesh Kumar (Artisan)" required>
+
+                <label id="authContactLabel">Email Address (for 6-Digit OTP)</label>
+                <div style="display: flex; gap: 8px; align-items: stretch;">
+                    <input type="email" id="authUserContact" placeholder="name@example.com" required style="flex: 1; margin: 0;">
+                    <button type="button" id="sendOtpBtn" onclick="sendEmailOtp()" style="padding: 0 14px; border-radius: 10px; border: 1px solid #d49b35; background: #fef7e8; color: #7c4a03; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">
+                        Send OTP
+                    </button>
+                </div>
+
+                <small id="otpStatusText" style="display: block; margin-top: 6px; font-size: 12px; color: #6b7280;"></small>
+
+                <div id="otpVerifyRow" style="display: none; gap: 8px; margin-top: 10px; align-items: center;">
                     <input
-                        type="file"
-                        id="sellerAadhaarInput"
-                        accept="image/*"
-                        capture="environment"
-                        style="display: none;"
-                        onchange="handleSellerAadhaarChange(event)"
+                        type="text"
+                        id="otpInput"
+                        maxlength="6"
+                        inputmode="numeric"
+                        placeholder="Enter 6-digit OTP"
+                        style="flex: 1; margin: 0; letter-spacing: 3px; font-weight: 600;"
                     >
-                    <div id="sellerAadhaarPrompt">
-                        <strong style="display: block; font-size: 13px;">📄 Upload Identity Card Proof</strong>
-                        <small style="display: block; font-size: 11px; color: #6b7280; margin-top: 2px;">
-                            JPG or PNG · Mask sensitive details before upload
-                        </small>
+                    <button type="button" id="verifyOtpBtn" onclick="verifyEmailOtp()" style="padding: 10px 14px; border-radius: 10px; border: none; background: #166534; color: #ffffff; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">
+                        Verify OTP
+                    </button>
+                </div>
+
+                <!-- Seller Only: Identity Proof Upload -->
+                <div id="sellerAadhaarBlock" class="seller-only" style="margin-top: 14px; text-align: left;">
+                    <label for="sellerAadhaarInput" style="display: block; margin-bottom: 6px;">
+                        Seller Identity Proof (ID Card)
+                    </label>
+
+                    <label for="sellerAadhaarInput" id="sellerAadhaarDropzone" style="display: block; border: 1.5px dashed #d49b35; border-radius: 10px; padding: 12px; text-align: center; cursor: pointer; background: #fdfbf7;">
+                        <input
+                            type="file"
+                            id="sellerAadhaarInput"
+                            accept="image/*"
+                            style="display: none;"
+                            onchange="handleSellerAadhaarChange(event)"
+                        >
+                        <div id="sellerAadhaarPrompt">
+                            <strong style="display: block; font-size: 13px;">📄 Upload Identity Card Proof</strong>
+                            <small style="display: block; font-size: 11px; color: #6b7280; margin-top: 2px;">
+                                JPG or PNG · Clear ID card photo
+                            </small>
+                        </div>
+                        <div id="sellerAadhaarSelected" style="display: none; font-size: 13px; font-weight: 600; color: #166534;">
+                            ✓ Selected: <span id="sellerAadhaarFileName"></span>
+                        </div>
+                        <div id="sellerAadhaarError" style="display: none; font-size: 12px; font-weight: 600; color: #dc2626; margin-top: 4px;"></div>
+                    </label>
+                </div>
+
+                <div class="quick-demo-accounts">
+                    <span>One-Click Demo Login:</span>
+                    <div class="demo-buttons">
+                        <button type="button" class="demo-btn" onclick="quickLogin('seller')">✦ Artisan (Seller)</button>
+                        <button type="button" class="demo-btn" onclick="quickLogin('buyer')">🛍 Retailer (Buyer)</button>
                     </div>
-                    <div id="sellerAadhaarSelected" style="display: none; font-size: 13px; font-weight: 600; color: #166534;">
-                        ✓ Selected: <span id="sellerAadhaarFileName"></span>
+                </div>
+
+                <button type="submit" class="primary-btn full" id="authSubmitBtn">
+                    ✦ Enter KarigarAI as Seller
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= BULK ORDER MODAL ================= -->
+    <div class="modal-overlay hidden" id="bulkOrderModal">
+        <div class="modal-card">
+            <button type="button" class="modal-close" onclick="closeBulkOrderModal()">×</button>
+            <div class="modal-brand">
+                <span class="modal-brand-icon">📦</span>
+                <h2>Request Bulk Order / Quote</h2>
+                <p>Send a wholesale request directly to the seller/cluster</p>
+            </div>
+
+            <form class="auth-form" onsubmit="handleBulkOrderSubmit(event)">
+                <label>Cluster / Product Focus</label>
+                <input type="text" id="bulkTargetName" readonly>
+
+                <label>Bulk Quantity (Pieces)</label>
+                <input type="number" id="bulkQtyInput" value="25" min="1" required>
+
+                <label>Delivery City &amp; Notes</label>
+                <input type="text" id="bulkNotesInput" placeholder="e.g. Chennai · Custom packaging needed" required>
+
+                <button type="submit" class="primary-btn full" style="margin-top: 16px;">
+                    Send Bulk Request to Seller
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= ORDER MODAL ================= -->
+    <div class="modal-overlay hidden" id="orderModal">
+        <div class="modal-card">
+            <button type="button" class="modal-close" onclick="closeOrderModal()">×</button>
+            <div class="modal-brand">
+                <span class="modal-brand-icon">🛍</span>
+                <h2 id="orderModalTitle">Order Authentic Craft</h2>
+                <p id="orderModalSubtitle">Direct maker fulfillment with verified authenticity</p>
+            </div>
+
+            <form class="auth-form" onsubmit="handleOrderSubmit(event)">
+                <label>Product</label>
+                <input type="text" id="orderProductName" readonly>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div>
+                        <label>Price</label>
+                        <input type="text" id="orderProductPrice" readonly>
                     </div>
-                    <div id="sellerAadhaarError" style="display: none; font-size: 12px; font-weight: 600; color: #dc2626; margin-top: 4px;"></div>
-                </label>
-            </div>
-
-            <div class="quick-demo-accounts">
-                <span>One-Click Demo Login:</span>
-                <div class="demo-buttons">
-                    <button type="button" class="demo-btn" onclick="quickLogin('seller')">✦ Artisan (Seller)</button>
-                    <button type="button" class="demo-btn" onclick="quickLogin('buyer')">🛍 Retailer (Buyer)</button>
+                    <div>
+                        <label>Quantity</label>
+                        <input type="number" id="orderQuantity" value="1" min="1" max="1000" required>
+                    </div>
                 </div>
-            </div>
 
-            <button type="submit" class="primary-btn full" id="authSubmitBtn">
-                ✦ Enter KarigarAI as Seller
-            </button>
+                <label>Delivery Address / Shipping Location</label>
+                <input type="text" id="orderAddress" placeholder="e.g. Anna Nagar, Chennai" required>
 
-        </form>
-
-    </div>
-
-</div>
-
-
-<!-- ================= BULK ORDER MODAL (Buyer -> Seller) ================= -->
-
-<div class="modal-overlay hidden" id="bulkOrderModal">
-
-    <div class="modal-card">
-
-        <button type="button" class="modal-close" onclick="closeBulkOrderModal()">×</button>
-
-        <div class="modal-brand">
-            <span class="modal-brand-icon">📦</span>
-            <h2>Request Bulk Order / Quote</h2>
-            <p>Send a wholesale request directly to the seller/cluster</p>
+                <button type="submit" class="primary-btn full" style="margin-top: 20px;">
+                    Confirm Order &amp; Connect with Artisan
+                </button>
+            </form>
         </div>
-
-        <form class="auth-form" onsubmit="handleBulkOrderSubmit(event)">
-
-            <label>Cluster / Product Focus</label>
-            <input type="text" id="bulkTargetName" readonly>
-
-            <label>Bulk Quantity (Pieces)</label>
-            <input type="number" id="bulkQtyInput" value="25" min="1" required>
-
-            <label>Delivery City &amp; Notes</label>
-            <input type="text" id="bulkNotesInput" placeholder="e.g. Chennai · Custom packaging needed" required>
-
-            <button type="submit" class="primary-btn full" style="margin-top: 16px;">
-                Send Bulk Request to Seller
-            </button>
-
-        </form>
-
     </div>
 
-</div>
-
-
-<!-- ================= ORDER / INQUIRY MODAL (Buyer Action) ================= -->
-
-<div class="modal-overlay hidden" id="orderModal">
-
-    <div class="modal-card">
-
-        <button type="button" class="modal-close" onclick="closeOrderModal()">×</button>
-
-        <div class="modal-brand">
-            <span class="modal-brand-icon">🛍</span>
-            <h2 id="orderModalTitle">Order Authentic Craft</h2>
-            <p id="orderModalSubtitle">Direct maker fulfillment with verified authenticity</p>
+    <!-- ================= FOOTER ================= -->
+    <footer>
+        <div>
+            <strong>KarigarAI</strong>
+            <span>AI-driven market linkage for artisans.</span>
         </div>
+        <p>Built for Smart India Hackathon</p>
+    </footer>
 
-        <form class="auth-form" onsubmit="handleOrderSubmit(event)">
-
-            <label>Product</label>
-            <input type="text" id="orderProductName" readonly>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                <div>
-                    <label>Price</label>
-                    <input type="text" id="orderProductPrice" readonly>
-                </div>
-                <div>
-                    <label>Quantity</label>
-                    <input type="number" id="orderQuantity" value="1" min="1" max="1000" required>
-                </div>
-            </div>
-
-            <label>Delivery Address / Shipping Location</label>
-            <input type="text" id="orderAddress" placeholder="e.g. 124, Craft Avenue, Connaught Place, New Delhi" required>
-
-            <button type="submit" class="primary-btn full" style="margin-top: 20px;">
-                Confirm Order &amp; Connect with Artisan
-            </button>
-
-        </form>
-
-    </div>
-
-</div>
-
-
-<!-- ================= FOOTER ================= -->
-
-<footer>
-
-    <div>
-        <strong>KalaNova</strong>
-        <span>AI-driven market linkage for artisans.</span>
-    </div>
-
-    <p>
-        Built for Smart India Hackathon
-    </p>
-
-</footer>
-
-
-<script src="script.js"></script>
-
+    <script src="script.js?v=500"></script>
 </body>
 </html>
