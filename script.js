@@ -407,9 +407,9 @@ function renderSellerPayoutQrPreview() {
 /* ================= BUYER ORDER MODAL UPI QR & UTR ================= */
 
 function ensureBuyerOrderQrBlock() {
-    const form = document.querySelector("#orderModal .auth-form");
+    const orderModal = document.getElementById("orderModal");
     const addrInput = document.getElementById("orderAddress");
-    if (!form || !addrInput) return null;
+    if (!orderModal || !addrInput) return null;
 
     let qrBox = document.getElementById("buyerOrderPaymentQrBlock");
     if (!qrBox) {
