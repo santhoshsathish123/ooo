@@ -3,18 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>KarigarAI | Smart Business for Artisans</title>
-
     <link rel="stylesheet" href="style.css">
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
-
 <body>
-
 
 <!-- ================= HEADER ================= -->
 
@@ -62,7 +58,7 @@
         <span class="notif-icon" id="notifIcon">✦</span>
         <span id="roleNotifText">Logged in as <strong>Artisan (Seller Mode)</strong>. AI business tools are active.</span>
     </div>
-    <button class="switch-role-btn" onclick="openAuthModal()">
+    <button type="button" class="switch-role-btn" onclick="openAuthModal()">
         ⇄ Switch User Mode
     </button>
 </div>
@@ -90,7 +86,7 @@
             buyers across India — with the power of AI.
         </p>
 
-        <button class="primary-btn" id="heroActionBtn" onclick="handleHeroAction()">
+        <button type="button" class="primary-btn" id="heroActionBtn" onclick="handleHeroAction()">
             <span>＋</span>
             Add New Product
         </button>
@@ -153,138 +149,88 @@
 <section class="section seller-only" id="sellerQuickActions">
 
     <div class="buyer-filter-card" id="sellerNotificationsBox" style="margin-top: 0; margin-bottom: 28px;">
-        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 18px;">🔔</span>
-                <strong>Order Notifications</strong>
-                <span id="sellerUnreadBadge" style="font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #fef6e7; color: #8b6528; border: 1px solid #ebdec5;">
-                    0 Unread
-                </span>
+                <strong>🔔 Order &amp; Bulk Notifications</strong>
+                <span id="sellerUnreadBadge" style="padding: 3px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 700;">0 Unread</span>
             </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                 <button type="button" class="pill active" id="notifFilterAll" onclick="setNotificationFilter('all', this)">All</button>
                 <button type="button" class="pill" id="notifFilterUnread" onclick="setNotificationFilter('unread', this)">Unread</button>
                 <button type="button" class="pill" id="notifFilterRead" onclick="setNotificationFilter('read', this)">Read</button>
-                <button type="button" class="switch-role-btn" onclick="markAllNotificationsRead()">Mark All Read</button>
+                <button type="button" class="pill" onclick="markAllNotificationsRead()">Mark All Read</button>
             </div>
         </div>
         <div id="sellerNotificationsList" style="display: grid; gap: 10px;"></div>
     </div>
 
     <div class="section-heading">
-
         <div>
             <p class="eyebrow">YOUR AI ASSISTANT</p>
             <h2>What would you like to do?</h2>
         </div>
-
     </div>
 
+    <div class="quick-tools-grid">
 
-    <div class="action-grid">
-
-
-        <div class="action-card featured" onclick="openStudio()">
-
+        <div class="action-card" onclick="openStudio()">
             <div class="action-top">
-
-                <div class="action-icon camera">
-                    📷
-                </div>
-
+                <div class="action-icon studio">📷</div>
                 <span class="arrow">↗</span>
-
             </div>
-
             <h3>AI Image Studio</h3>
-
             <p>
                 Turn ordinary product photos into
                 professional e-commerce images.
             </p>
-
             <div class="feature-tag">
                 Background Removal · Lighting · Crop
             </div>
-
         </div>
 
-
         <div class="action-card" onclick="openCatalog()">
-
             <div class="action-top">
-
-                <div class="action-icon catalog">
-                    ✎
-                </div>
-
+                <div class="action-icon catalog">✎</div>
                 <span class="arrow">↗</span>
-
             </div>
-
             <h3>Smart Catalog</h3>
-
             <p>
                 Describe your product in your
                 regional language and let AI do the rest.
             </p>
-
             <div class="feature-tag">
                 Voice · Translation · SEO
             </div>
-
         </div>
 
-
         <div class="action-card" onclick="openPricing()">
-
             <div class="action-top">
-
-                <div class="action-icon pricing">
-                    ₹
-                </div>
-
+                <div class="action-icon pricing">₹</div>
                 <span class="arrow">↗</span>
-
             </div>
-
             <h3>Dynamic Pricing</h3>
-
             <p>
                 Get an AI-powered competitive price
                 based on costs and market trends.
             </p>
-
             <div class="feature-tag">
                 Market · Cost · Demand
             </div>
-
         </div>
 
-
         <div class="action-card" onclick="openBulkOrders()">
-
             <div class="action-top">
-
-                <div class="action-icon market">
-                    📦
-                </div>
-
+                <div class="action-icon market">📦</div>
                 <span class="arrow">↗</span>
-
             </div>
-
             <h3>Bulk Orders</h3>
-
             <p>
                 Set wholesale minimums and manage
                 incoming bulk buyer inquiries.
             </p>
-
             <div class="feature-tag">
                 Wholesale · MOQ · Quotes
             </div>
-
         </div>
 
     </div>
@@ -304,11 +250,11 @@
         </div>
 
         <div class="category-pills">
-            <button class="pill active" onclick="setCategoryFilter('all', this)">All Crafts</button>
-            <button class="pill" onclick="setCategoryFilter('bamboo', this)">🎋 Bamboo & Cane</button>
-            <button class="pill" onclick="setCategoryFilter('textile', this)">🧵 Handloom & Silk</button>
-            <button class="pill" onclick="setCategoryFilter('pottery', this)">🏺 Clay & Terracotta</button>
-            <button class="pill" onclick="setCategoryFilter('metal', this)">🪔 Brass & Metal</button>
+            <button type="button" class="pill active" onclick="setCategoryFilter('all', this)">All Crafts</button>
+            <button type="button" class="pill" onclick="setCategoryFilter('bamboo', this)">🎋 Bamboo &amp; Cane</button>
+            <button type="button" class="pill" onclick="setCategoryFilter('textile', this)">🧵 Handloom &amp; Silk</button>
+            <button type="button" class="pill" onclick="setCategoryFilter('pottery', this)">🏺 Clay &amp; Terracotta</button>
+            <button type="button" class="pill" onclick="setCategoryFilter('metal', this)">🪔 Brass &amp; Metal</button>
         </div>
 
     </div>
@@ -328,7 +274,7 @@
         </div>
 
         <div class="heading-actions">
-            <button class="text-btn" id="viewAllBtn">
+            <button type="button" class="text-btn" id="viewAllBtn">
                 View All →
             </button>
         </div>
@@ -357,7 +303,7 @@
             <h2>Verified Artisan Clusters</h2>
         </div>
 
-        <button class="text-btn" onclick="openBulkOrderModal('Custom Bulk Sourcing')">
+        <button type="button" class="text-btn" onclick="openBulkOrderModal('Custom Bulk Sourcing')">
             Request Custom Bulk Quote →
         </button>
 
@@ -375,8 +321,8 @@
                 <span>Min Order: <strong id="clusterMoqBamboo">20 pcs</strong></span>
                 <span>Lead Time: <strong id="clusterLeadBamboo">7 days</strong></span>
             </div>
-            <button class="sourcing-btn" onclick="openBulkOrderModal('Assam Bamboo Craft Cooperative')">
-                Contact Cooperative & Order
+            <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Assam Bamboo Craft Cooperative')">
+                Contact Cooperative &amp; Order
             </button>
         </div>
 
@@ -389,8 +335,8 @@
                 <span>Min Order: <strong id="clusterMoqTextile">10 pcs</strong></span>
                 <span>Lead Time: <strong id="clusterLeadTextile">10 days</strong></span>
             </div>
-            <button class="sourcing-btn" onclick="openBulkOrderModal('Varanasi Handloom Weavers Guild')">
-                Contact Cooperative & Order
+            <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Varanasi Handloom Weavers Guild')">
+                Contact Cooperative &amp; Order
             </button>
         </div>
 
@@ -403,8 +349,8 @@
                 <span>Min Order: <strong id="clusterMoqPottery">50 pcs</strong></span>
                 <span>Lead Time: <strong id="clusterLeadPottery">5 days</strong></span>
             </div>
-            <button class="sourcing-btn" onclick="openBulkOrderModal('Bankura Terracotta Potter Guild')">
-                Contact Cooperative & Order
+            <button type="button" class="sourcing-btn" onclick="openBulkOrderModal('Bankura Terracotta Potter Guild')">
+                Contact Cooperative &amp; Order
             </button>
         </div>
 
@@ -429,7 +375,7 @@
             </p>
         </div>
 
-        <button class="close-btn" onclick="closeWorkspace()">×</button>
+        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
 
     </div>
 
@@ -461,7 +407,7 @@
 
             </div>
 
-            <img id="preview" class="image-preview hidden">
+            <img id="preview" class="image-preview hidden" alt="Product Preview">
 
         </label>
 
@@ -516,6 +462,7 @@
 
 
             <button
+                type="button"
                 class="primary-btn full"
                 onclick="enhanceImage()"
             >
@@ -543,7 +490,7 @@
             </p>
         </div>
 
-        <button class="close-btn" onclick="closeWorkspace()">×</button>
+        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
 
     </div>
 
@@ -572,6 +519,7 @@
             ></textarea>
 
             <button
+                type="button"
                 class="mic-btn"
                 onclick="startVoice()"
             >
@@ -620,6 +568,7 @@
 
 
         <button
+            type="button"
             class="primary-btn full"
             onclick="generateCatalog()"
         >
@@ -682,7 +631,7 @@
             </p>
         </div>
 
-        <button class="close-btn" onclick="closeWorkspace()">×</button>
+        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
 
     </div>
 
@@ -730,6 +679,7 @@
 
 
             <button
+                type="button"
                 class="primary-btn full"
                 onclick="calculatePrice()"
             >
@@ -806,13 +756,13 @@
 
         <div>
             <p class="eyebrow">STEP 04 · WHOLESALE</p>
-            <h2>Bulk Orders & Quotes</h2>
+            <h2>Bulk Orders &amp; Quotes</h2>
             <p>
                 Configure your minimum bulk order quantity and manage buyer bulk requests.
             </p>
         </div>
 
-        <button class="close-btn" onclick="closeWorkspace()">×</button>
+        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
 
     </div>
 
@@ -874,7 +824,7 @@
             </p>
         </div>
 
-        <button class="close-btn" onclick="closeWorkspace()">×</button>
+        <button type="button" class="close-btn" onclick="closeWorkspace()">×</button>
 
     </div>
 
@@ -912,12 +862,11 @@
                     Retailer · 92% Match
                 </p>
 
-                <button>View Opportunity →</button>
+                <button type="button">View Opportunity →</button>
 
             </div>
 
         </div>
-
 
         <div class="buyer-card">
 
@@ -931,7 +880,7 @@
                     E-commerce · 88% Match
                 </p>
 
-                <button>View Opportunity →</button>
+                <button type="button">View Opportunity →</button>
 
             </div>
 
@@ -950,7 +899,7 @@
                     Institutional · 84% Match
                 </p>
 
-                <button>View Opportunity →</button>
+                <button type="button">View Opportunity →</button>
 
             </div>
 
@@ -969,7 +918,7 @@
                     Export · 78% Match
                 </p>
 
-                <button>View Opportunity →</button>
+                <button type="button">View Opportunity →</button>
 
             </div>
 
@@ -1033,7 +982,7 @@
 
     <div class="modal-card">
 
-        <button class="modal-close" onclick="closeAuthModal()">×</button>
+        <button type="button" class="modal-close" onclick="closeAuthModal()">×</button>
 
         <div class="modal-brand">
             <span class="modal-brand-icon">✦</span>
@@ -1048,7 +997,7 @@
                 <div class="role-icon">✦</div>
                 <div class="role-info">
                     <strong>Artisan / Seller</strong>
-                    <small>AI Studio, Smart Catalog, Dynamic Pricing & Inventory</small>
+                    <small>AI Studio, Smart Catalog, Dynamic Pricing &amp; Inventory</small>
                 </div>
             </div>
 
@@ -1056,7 +1005,7 @@
                 <div class="role-icon">🛍</div>
                 <div class="role-info">
                     <strong>Buyer / Retailer</strong>
-                    <small>Browse Available Products, Wholesale Sourcing & Direct Orders</small>
+                    <small>Browse Available Products, Wholesale Sourcing &amp; Direct Orders</small>
                 </div>
             </div>
 
@@ -1149,7 +1098,7 @@
 
     <div class="modal-card">
 
-        <button class="modal-close" onclick="closeBulkOrderModal()">×</button>
+        <button type="button" class="modal-close" onclick="closeBulkOrderModal()">×</button>
 
         <div class="modal-brand">
             <span class="modal-brand-icon">📦</span>
@@ -1165,7 +1114,7 @@
             <label>Bulk Quantity (Pieces)</label>
             <input type="number" id="bulkQtyInput" value="25" min="1" required>
 
-            <label>Delivery City & Notes</label>
+            <label>Delivery City &amp; Notes</label>
             <input type="text" id="bulkNotesInput" placeholder="e.g. Chennai · Custom packaging needed" required>
 
             <button type="submit" class="primary-btn full" style="margin-top: 16px;">
@@ -1185,7 +1134,7 @@
 
     <div class="modal-card">
 
-        <button class="modal-close" onclick="closeOrderModal()">×</button>
+        <button type="button" class="modal-close" onclick="closeOrderModal()">×</button>
 
         <div class="modal-brand">
             <span class="modal-brand-icon">🛍</span>
@@ -1213,7 +1162,7 @@
             <input type="text" id="orderAddress" placeholder="e.g. 124, Craft Avenue, Connaught Place, New Delhi" required>
 
             <button type="submit" class="primary-btn full" style="margin-top: 20px;">
-                Confirm Order & Connect with Artisan
+                Confirm Order &amp; Connect with Artisan
             </button>
 
         </form>
