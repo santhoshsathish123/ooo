@@ -268,7 +268,7 @@ function startRealtimeFirestoreOrdersSync() {
                                 (orderData.price ? " · " + orderData.price : "") +
                                 (orderData.utr ? " · UTR: " + orderData.utr : "") +
                                 (orderData.address ? " · Ship to: " + orderData.address : "");
-                            addSellerNotification(title, detail);
+                            addSellerNotification(title, detail, orderId, "New Order");
                         }
                     }
                 });
@@ -701,7 +701,7 @@ async function acceptCodOrder(orderId) {
     const updatedFields = {
         deliveryPartnerName: partnerName,
         deliveryAcceptedAt: Date.now(),
-        status: "Accepted by Delivery Partner (" + partnerName + ")"
+        status: "Out for Delivery via Courier"
     };
 
     target.deliveryPartnerName = updatedFields.deliveryPartnerName;
@@ -898,16 +898,18 @@ function renderDeliveryPartnerPortal() {
         checklistHtml;
 }
 
-/* ================= SELLER NOTIFICATIONS ================= */
+/* ================= SELLER NOTIFICATIONS (AMAZON-STYLE: PACK & SHIP VIA COURIER) ================= */
 
 function saveSellerNotifications() {
     try { localStorage.setItem("karigar_seller_notifications", JSON.stringify(sellerNotifications)); } catch (e) {}
 }
 
-function addSellerNotification(title, detail) {
+function addSellerNotification(title, detail, orderId, dispatchStage) {
     const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     sellerNotifications.unshift({
         id: "notif_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        orderId: orderId || null,
+        dispatchStage: dispatchStage || "New Order",
         title: title,
         detail: detail,
         time: nowTime,
@@ -915,6 +917,31 @@ function addSellerNotification(title, detail) {
     });
     saveSellerNotifications();
     renderSellerNotifications();
+}
+
+async function advanceSellerOrderDispatch(notifId, nextStage) {
+    let linkedOrderId = null;
+    sellerNotifications = sellerNotifications.map(function(n) {
+        if (n.id === notifId) {
+            linkedOrderId = n.orderId || null;
+            return Object.assign({}, n, { dispatchStage: nextStage });
+        }
+        return n;
+    });
+    saveSellerNotifications();
+    renderSellerNotifications();
+
+    const db = getFirestoreDb();
+    if (db && linkedOrderId) {
+        try {
+            await db.collection(FIRESTORE_ORDERS_COLLECTION).doc(linkedOrderId).set({
+                dispatchStage: nextStage,
+                status: nextStage
+            }, { merge: true });
+        } catch (err) {
+            console.warn("Firestore dispatch update note:", err);
+        }
+    }
 }
 
 function setNotificationFilter(filterType, buttonElem) {
@@ -963,10 +990,25 @@ function renderSellerNotifications() {
     }
 
     listEl.innerHTML = filtered.map(function(n) {
+        const stage = n.dispatchStage || "New Order";
+        let actionBtnHtml = "";
+        if (n.orderId) {
+            if (stage === "New Order") {
+                actionBtnHtml = '<button type="button" onclick="advanceSellerOrderDispatch(\'' + n.id + '\', \'Packed\')" style="padding:6px 10px;border-radius:8px;border:none;background:#b45309;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Mark as Packed</button>';
+            } else if (stage === "Packed") {
+                actionBtnHtml = '<button type="button" onclick="advanceSellerOrderDispatch(\'' + n.id + '\', \'Shipped via Courier\')" style="padding:6px 10px;border-radius:8px;border:none;background:#1d4ed8;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Ship via Courier</button>';
+            } else {
+                actionBtnHtml = '<span style="padding:5px 9px;border-radius:8px;background:#dcfce7;color:#166534;font-size:11px;font-weight:700;">✓ ' + stage + '</span>';
+            }
+        }
+
         return (
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:' + (n.read ? "#f9fafb" : "#fffbeb") + ';border:1px solid ' + (n.read ? "#e5e7eb" : "#f59e0b") + ';">' +
-                '<div><strong style="font-size:14px;">' + n.title + '</strong><div style="font-size:12px;color:#4b5563;margin-top:2px;">' + n.detail + ' · ' + n.time + '</div></div>' +
-                '<button type="button" onclick="toggleNotificationReadState(\'' + n.id + '\')" style="padding:6px 10px;border-radius:8px;border:1px solid #d1d5db;background:#fff;font-size:12px;font-weight:600;cursor:pointer;">' + (n.read ? "Mark Unread" : "Mark Read") + '</button>' +
+                '<div><strong style="font-size:14px;">' + n.title + '</strong> <span style="font-size:11px;padding:2px 7px;border-radius:999px;background:#eef2ff;color:#1e40af;font-weight:600;">' + stage + '</span><div style="font-size:12px;color:#4b5563;margin-top:2px;">' + n.detail + ' · ' + n.time + '</div></div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+                    actionBtnHtml +
+                    '<button type="button" onclick="toggleNotificationReadState(\'' + n.id + '\')" style="padding:6px 10px;border-radius:8px;border:1px solid #d1d5db;background:#fff;font-size:12px;font-weight:600;cursor:pointer;">' + (n.read ? "Mark Unread" : "Mark Read") + '</button>' +
+                '</div>' +
             '</div>'
         );
     }).join("");
@@ -1833,7 +1875,7 @@ async function handleOrderSubmit(event) {
         if (!activeCodDeliveryOtp) {
             activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
         }
-        orderStatus = "Cash on Delivery (Awaiting Delivery Partner)";
+        orderStatus = "Cash on Delivery (Ready for Packing)";
     }
 
     const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
@@ -1891,6 +1933,7 @@ async function handleOrderSubmit(event) {
         paymentMode: activeBuyerPaymentMode === "cod" ? "COD" : "UPI",
         codDeliveryOtp: activeBuyerPaymentMode === "cod" ? activeCodDeliveryOtp : null,
         deliveryPartnerName: null,
+        dispatchStage: "New Order",
         payeeUpi: payeeUpi,
         utr: utr || null,
         qty: qty,
@@ -1922,14 +1965,16 @@ async function handleOrderSubmit(event) {
 
     addSellerNotification(
         "New Order: " + name + " (" + qty + " pcs)",
-        "Ordered by " + buyerName + " · " + orderRecord.paymentMode + " (₹" + totalAmount.toLocaleString("en-IN") + (utr ? " · UTR: " + utr : "") + ") · Ship to: " + address
+        "Ordered by " + buyerName + " · " + orderRecord.paymentMode + " (₹" + totalAmount.toLocaleString("en-IN") + (utr ? " · UTR: " + utr : "") + ") · Ship to: " + address,
+        orderRecord.id,
+        "New Order"
     );
 
     closeOrderModal();
     if (activeBuyerPaymentMode === "upi") {
         alert("🎉 Order Placed & Payment Recorded (UTR: " + utr + ")! Shipping to: " + address);
     } else {
-        alert("🚚 COD Order Confirmed! Delivery OTP: " + activeCodDeliveryOtp + " — Share this OTP with the delivery partner at doorstep.");
+        alert("🚚 COD Order Confirmed! Delivery OTP: " + activeCodDeliveryOtp + " — Share this OTP with the delivery executive at doorstep.");
     }
 }
 
