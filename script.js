@@ -42,7 +42,6 @@ let isSellerAadhaarValid = false;
 
 let activeBuyerPaymentMode = "upi"; // "upi" | "cod"
 let activeCodDeliveryOtp = null;
-let isCodQrUnlockedByOtp = false;
 let unsubscribeFirestoreProducts = null;
 let unsubscribeFirestoreOrders = null;
 let unsubscribeSellerPayout = null;
@@ -54,6 +53,7 @@ let usedBuyerOrderUtrs = new Set();
 let codOrdersList = [];
 let activeDeliveryPartnerName = "Karthik (Delivery Partner)";
 let isDeliveryPartnerLoggedIn = false;
+let isDeliveryPortalOpen = false;
 let unlockedDeliveryOrderIds = {};
 let playStoreChecklistState = {
     manifestAdded: true,
@@ -129,9 +129,6 @@ let activeNotificationFilter = "all";
 let activeCategoryFilter = "all";
 let originalPreviewSrc = null;
 let currentProcessedImage = null;
-let voiceTranslationData = { original: "", english: "", hindi: "" };
-let domTextNodes = [];
-let originalDomTexts = new Map();
 
 function getFirestoreDb() {
     if (
@@ -199,7 +196,7 @@ function upsertCodOrder(orderRecord) {
     }
     codOrdersList.sort(function(a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
     saveCodOrdersToStorage();
-    ensureDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 }
 
 function startRealtimeFirestoreProductsSync() {
@@ -286,7 +283,7 @@ function startRealtimeFirestoreOrdersSync() {
                     codOrdersList = cloudCodOrders;
                     saveCodOrdersToStorage();
                 }
-                ensureDeliveryPartnerSection();
+                renderDeliveryPartnerPortal();
                 hasLoadedInitialOrders = true;
             },
             function(error) {
@@ -320,7 +317,7 @@ function startRealtimeSellerPayoutSync() {
                 }
                 renderSellerPayoutQrPreview();
                 renderOrderModalPaymentSection();
-                ensureDeliveryPartnerSection();
+                renderDeliveryPartnerPortal();
             },
             function(error) {
                 console.warn("Firestore payout sync note:", error);
@@ -341,7 +338,7 @@ function persistAllAppState() {
     saveKarigarWalletState();
 }
 
-/* ================= STEP 2: PWA AUTO-SETUP (MANIFEST + SERVICE WORKER) ================= */
+/* ================= PWA AUTO-SETUP ================= */
 
 function setupPwaSupport() {
     if (!document.querySelector('link[rel="manifest"]')) {
@@ -446,7 +443,7 @@ async function saveSellerPayoutUpi() {
     persistAllAppState();
     renderSellerPayoutQrPreview();
     renderOrderModalPaymentSection();
-    ensureDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 
     const db = getFirestoreDb();
     if (db) {
@@ -481,7 +478,7 @@ function renderSellerPayoutQrPreview() {
         '<div style="font-size:13px;"><div><strong>Active Seller UPI:</strong> ' + sellerPayoutUpi + '</div></div>';
 }
 
-/* ================= BUYER ORDER MODAL: 2 PAYMENT MODES (COD SHOWS OTP ONLY) ================= */
+/* ================= BUYER ORDER MODAL: AMAZON-STYLE COD (NO OTP AT CHECKOUT) ================= */
 
 function buildUpiQrUrl(payeeUpi, payeeName, totalAmount, prodLabel) {
     const upiUri =
@@ -542,11 +539,8 @@ function ensureBuyerOrderPaymentBlock() {
 
 function selectBuyerPaymentMode(mode) {
     activeBuyerPaymentMode = mode === "cod" ? "cod" : "upi";
-    if (activeBuyerPaymentMode === "cod") {
-        isCodQrUnlockedByOtp = false;
-        if (!activeCodDeliveryOtp) {
-            activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
-        }
+    if (activeBuyerPaymentMode === "cod" && !activeCodDeliveryOtp) {
+        activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
     }
     renderOrderModalPaymentSection();
 }
@@ -601,37 +595,61 @@ function renderOrderModalPaymentSection() {
         if (upiPanel) upiPanel.style.display = "none";
         if (codPanel) {
             codPanel.style.display = "block";
-            if (!activeCodDeliveryOtp) {
-                activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
-            }
             codPanel.innerHTML =
-                '<div style="padding:12px;border:1px solid #d1fae5;border-radius:8px;background:#fff;text-align:center;">' +
-                    '<div style="font-size:12px;color:#166534;font-weight:700;">Delivery OTP</div>' +
-                    '<div style="font-size:22px;font-weight:800;letter-spacing:4px;color:#14532d;margin-top:4px;">' + activeCodDeliveryOtp + '</div>' +
+                '<div style="padding:12px;border:1px solid #d1fae5;border-radius:8px;background:#fff;font-size:12px;color:#374151;">' +
+                    '<div style="font-weight:700;font-size:13px;color:#111827;">Cash on Delivery (Pay at Doorstep)</div>' +
+                    '<div style="margin-top:4px;color:#4b5563;">Collectible Amount: <strong>₹' + totalAmount.toLocaleString("en-IN") + '</strong>. Delivery OTP will be shared after order confirmation when delivery is arranged.</div>' +
                 '</div>';
         }
     }
 }
 
-/* ================= STEP 1 & STEP 3: DELIVERY PARTNER LOGIN + COD + PLAY STORE CHECKLIST ================= */
+/* ================= SEPARATE DELIVERY PARTNER PORTAL (NOT ON SELLER PAGE FLOW) ================= */
 
-function ensureDeliveryPartnerSection() {
-    let section = document.getElementById("deliveryPartnerSection");
-    if (!section) {
-        section = document.createElement("section");
-        section.id = "deliveryPartnerSection";
-        section.className = "buyer-filter-card";
-        section.style.cssText = "margin: 24px auto; max-width: 1120px; padding: 18px; border: 1px solid #d1fae5; border-radius: 14px; background: #f9fafb;";
+function ensurePartnerNavTrigger() {
+    const navRight = document.querySelector(".nav-right");
+    if (!navRight) return;
 
-        const footerEl = document.querySelector("footer");
-        if (footerEl && footerEl.parentNode) {
-            footerEl.parentNode.insertBefore(section, footerEl);
-        } else {
-            document.body.appendChild(section);
-        }
+    let btn = document.getElementById("openPartnerPortalBtn");
+    if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "openPartnerPortalBtn";
+        btn.onclick = function() { openDeliveryPartnerPortal(); };
+        btn.innerText = "🛵 Partner";
+        btn.style.cssText = "padding:8px 12px;border-radius:10px;border:1px solid #166534;background:#f0fdf4;color:#14532d;font-weight:700;font-size:12px;cursor:pointer;";
+        navRight.insertBefore(btn, navRight.firstChild);
     }
-    renderDeliveryPartnerSection();
-    return section;
+}
+
+function openDeliveryPartnerPortal() {
+    isDeliveryPortalOpen = true;
+    ensureDeliveryPartnerPortalModal();
+    renderDeliveryPartnerPortal();
+    const modal = document.getElementById("deliveryPartnerPortalModal");
+    if (modal) modal.style.display = "flex";
+}
+
+function closeDeliveryPartnerPortal() {
+    isDeliveryPortalOpen = false;
+    const modal = document.getElementById("deliveryPartnerPortalModal");
+    if (modal) modal.style.display = "none";
+}
+
+function ensureDeliveryPartnerPortalModal() {
+    let modal = document.getElementById("deliveryPartnerPortalModal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "deliveryPartnerPortalModal";
+        modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:10000;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
+        modal.innerHTML =
+            '<div id="deliveryPartnerPortalCard" style="background:#f9fafb;border:1px solid #d1fae5;border-radius:14px;max-width:980px;width:100%;max-height:90vh;overflow-y:auto;padding:20px;position:relative;box-shadow:0 20px 50px rgba(0,0,0,0.25);">' +
+                '<button type="button" onclick="closeDeliveryPartnerPortal()" style="position:absolute;top:14px;right:16px;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:4px 10px;font-size:16px;font-weight:700;cursor:pointer;">×</button>' +
+                '<div id="deliveryPartnerPortalContent"></div>' +
+            '</div>';
+        document.body.appendChild(modal);
+    }
+    return modal;
 }
 
 function loginDeliveryPartner() {
@@ -648,18 +666,18 @@ function loginDeliveryPartner() {
 
     activeDeliveryPartnerName = nameVal || "Karthik (Delivery Partner)";
     isDeliveryPartnerLoggedIn = true;
-    renderDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 }
 
 function logoutDeliveryPartner() {
     isDeliveryPartnerLoggedIn = false;
-    renderDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 }
 
 function togglePlayStoreChecklistItem(key) {
     if (!(key in playStoreChecklistState)) return;
     playStoreChecklistState[key] = !playStoreChecklistState[key];
-    renderDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 }
 
 async function acceptCodOrder(orderId) {
@@ -681,7 +699,7 @@ async function acceptCodOrder(orderId) {
     target.deliveryAcceptedAt = updatedFields.deliveryAcceptedAt;
     target.status = updatedFields.status;
     saveCodOrdersToStorage();
-    renderDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 
     const db = getFirestoreDb();
     if (db) {
@@ -719,12 +737,12 @@ function unlockCodOrderQrWithOtp(orderId) {
     if (enteredOtp !== expectedOtp) {
         unlockedDeliveryOrderIds[orderId] = false;
         alert("Incorrect 4-digit OTP. Check the OTP shared by the buyer.");
-        renderDeliveryPartnerSection();
+        renderDeliveryPartnerPortal();
         return;
     }
 
     unlockedDeliveryOrderIds[orderId] = true;
-    renderDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 }
 
 async function markCodOrderDeliveredAndPaid(orderId) {
@@ -748,7 +766,7 @@ async function markCodOrderDeliveredAndPaid(orderId) {
     target.status = updatedFields.status;
     target.deliveredAt = updatedFields.deliveredAt;
     saveCodOrdersToStorage();
-    renderDeliveryPartnerSection();
+    renderDeliveryPartnerPortal();
 
     const db = getFirestoreDb();
     if (db) {
@@ -760,9 +778,10 @@ async function markCodOrderDeliveredAndPaid(orderId) {
     }
 }
 
-function renderDeliveryPartnerSection() {
-    const section = document.getElementById("deliveryPartnerSection");
-    if (!section) return;
+function renderDeliveryPartnerPortal() {
+    ensureDeliveryPartnerPortalModal();
+    const container = document.getElementById("deliveryPartnerPortalContent");
+    if (!container) return;
 
     const payeeUpi = getEffectivePayeeUpi();
     const payeeName = getEffectivePayeeName();
@@ -776,8 +795,8 @@ function renderDeliveryPartnerSection() {
     const partnerBodyHtml = !isDeliveryPartnerLoggedIn
         ? '<div style="margin-top:12px;padding:14px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">' +
               '<div>' +
-                  '<div style="font-weight:700;font-size:13px;color:#111827;">🔒 Delivery Partner Portal Locked (Separate Role View)</div>' +
-                  '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Enter Delivery Partner Name & PIN (Demo PIN: <strong>' + DELIVERY_PARTNER_PIN + '</strong>) to view COD pickups, accept orders, and unlock doorstep GPay QR.</div>' +
+                  '<div style="font-weight:700;font-size:13px;color:#111827;">🔒 Delivery Partner Login Required</div>' +
+                  '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Enter Delivery Partner Name & PIN (Demo PIN: <strong>' + DELIVERY_PARTNER_PIN + '</strong>) to accept COD orders and unlock doorstep GPay QR.</div>' +
               '</div>' +
               '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
                   '<input type="text" id="deliveryPartnerNameInput" value="' + currentPartnerInputVal + '" placeholder="Partner name" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;min-width:175px;">' +
@@ -786,12 +805,12 @@ function renderDeliveryPartnerSection() {
               '</div>' +
           '</div>'
         : '<div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#dcfce7;color:#14532d;font-size:12px;">' +
-              '<span>✓ Logged in as <strong>' + activeDeliveryPartnerName + '</strong></span>' +
+              '<span>✓ Active Partner: <strong>' + activeDeliveryPartnerName + '</strong></span>' +
               '<button type="button" onclick="logoutDeliveryPartner()" style="padding:5px 10px;border-radius:6px;border:1px solid #166534;background:#fff;color:#166534;font-weight:700;font-size:11px;cursor:pointer;">Lock Partner View</button>' +
           '</div>' +
           (codOrdersList.length === 0
               ? '<p style="margin:10px 0 0;font-size:13px;color:#6b7280;">No Cash on Delivery orders yet. Place a COD order from Buyer checkout to test assignment and OTP QR unlock.</p>'
-              : '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:12px;">' +
+              : '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px;margin-top:12px;">' +
                 codOrdersList.map(function(order) {
                     const isAccepted = Boolean(order.deliveryPartnerName);
                     const isUnlocked = Boolean(unlockedDeliveryOrderIds[order.id]);
@@ -861,10 +880,10 @@ function renderDeliveryPartnerSection() {
             '</div>' +
         '</div>';
 
-    section.innerHTML =
-        '<div>' +
-            '<h3 style="margin:0;font-size:16px;color:#111827;">🛵 Delivery Partner Console (COD Accept & OTP QR Unlock)</h3>' +
-            '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Separate partner login gates COD acceptance, doorstep 4-digit OTP QR unlock, and Play Store readiness tracking.</div>' +
+    container.innerHTML =
+        '<div style="padding-right:36px;">' +
+            '<h3 style="margin:0;font-size:17px;color:#111827;">🛵 Delivery Partner Portal (Separate Role View)</h3>' +
+            '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Separate from Buyer & Seller pages—partners accept COD orders, verify doorstep 4-digit OTP to unlock GPay QR, and mark delivered.</div>' +
         '</div>' +
         partnerBodyHtml +
         checklistHtml;
@@ -1451,7 +1470,7 @@ function updateUIRole() {
             selectRole(karigarWallet.lockedRole || selectedRoleInModal || "seller");
         }
         renderKarigarTopRightBox();
-        ensureDeliveryPartnerSection();
+        ensurePartnerNavTrigger();
         return;
     }
 
@@ -1505,7 +1524,7 @@ function updateUIRole() {
     renderSellerBulkOrders();
     renderSellerNotifications();
     renderKarigarTopRightBox();
-    ensureDeliveryPartnerSection();
+    ensurePartnerNavTrigger();
 }
 
 function handleHeroAction() {
@@ -1757,7 +1776,6 @@ function orderProduct(name, price) {
     }
 
     activeBuyerPaymentMode = "upi";
-    isCodQrUnlockedByOtp = false;
     activeCodDeliveryOtp = null;
 
     ensureBuyerOrderPaymentBlock();
@@ -1805,7 +1823,7 @@ async function handleOrderSubmit(event) {
         if (!activeCodDeliveryOtp) {
             activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
         }
-        orderStatus = "Cash on Delivery (Pending Delivery Partner)";
+        orderStatus = "Cash on Delivery (Awaiting Delivery Partner)";
     }
 
     const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
@@ -1901,7 +1919,7 @@ async function handleOrderSubmit(event) {
     if (activeBuyerPaymentMode === "upi") {
         alert("🎉 Order Placed & Payment Recorded (UTR: " + utr + ")! Shipping to: " + address);
     } else {
-        alert("🚚 Cash on Delivery Order Placed! Delivery OTP: " + activeCodDeliveryOtp);
+        alert("🚚 COD Order Confirmed! Delivery OTP: " + activeCodDeliveryOtp + " — Share this OTP with the delivery partner at doorstep.");
     }
 }
 
@@ -2041,7 +2059,8 @@ function initKarigarApp() {
     ensureBuyerAddressFieldInModal();
     ensureBuyerOrderPaymentBlock();
     renderOrderModalPaymentSection();
-    ensureDeliveryPartnerSection();
+    ensureDeliveryPartnerPortalModal();
+    ensurePartnerNavTrigger();
     startRealtimeFirestoreProductsSync();
     startRealtimeFirestoreOrdersSync();
     startRealtimeSellerPayoutSync();
@@ -2063,8 +2082,10 @@ window.addEventListener("click", function(event) {
     const orderModal = document.getElementById("orderModal");
     const bulkOrderModal = document.getElementById("bulkOrderModal");
     const rechargeModal = document.getElementById("karigarRechargeModal");
+    const partnerModal = document.getElementById("deliveryPartnerPortalModal");
     if (event.target === authModal) closeAuthModal();
     if (event.target === orderModal) closeOrderModal();
     if (event.target === bulkOrderModal) closeBulkOrderModal();
     if (event.target === rechargeModal) closeKarigarRechargeModal();
+    if (event.target === partnerModal) closeDeliveryPartnerPortal();
 });
