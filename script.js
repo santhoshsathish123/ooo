@@ -130,6 +130,10 @@ let activeCategoryFilter = "all";
 let originalPreviewSrc = null;
 let currentProcessedImage = null;
 
+function isPartnerUser() {
+    return Boolean(currentUser && currentUser.role === "delivery");
+}
+
 function getFirestoreDb() {
     if (
         typeof firebase !== "undefined" &&
@@ -261,7 +265,7 @@ function startRealtimeFirestoreOrdersSync() {
 
                         const orderData = change.doc.data() || {};
                         if (orderData.utr) usedBuyerOrderUtrs.add(String(orderData.utr).trim());
-                        if (hasLoadedInitialOrders) {
+                        if (hasLoadedInitialOrders && !isPartnerUser()) {
                             const title = "New Order: " + (orderData.productName || "Craft Item") + " (" + (orderData.qty || 1) + " pcs)";
                             const detail = "Ordered by " + (orderData.buyerName || "Buyer") +
                                 " · " + (orderData.paymentMode || "UPI") +
@@ -358,6 +362,7 @@ function setupPwaSupport() {
 /* ================= SELLER PAYOUT QR & PUBLISHED PRODUCTS ================= */
 
 function ensureSellerPayoutQrSection() {
+    if (isPartnerUser()) return null;
     const sellerQuick = document.getElementById("sellerQuickActions");
     if (!sellerQuick) return null;
 
@@ -391,6 +396,7 @@ function ensureSellerPayoutQrSection() {
 }
 
 function ensureSellerPublishedProductsBox() {
+    if (isPartnerUser()) return null;
     const sellerQuick = document.getElementById("sellerQuickActions");
     if (!sellerQuick) return null;
 
@@ -432,6 +438,7 @@ function ensureSellerPublishedProductsBox() {
 }
 
 async function saveSellerPayoutUpi() {
+    if (isPartnerUser()) return;
     const inputEl = document.getElementById("sellerPayoutUpiInput");
     const upiVal = (inputEl ? inputEl.value : "").trim();
     if (!upiVal || upiVal.indexOf("@") === -1) {
@@ -604,7 +611,7 @@ function renderOrderModalPaymentSection() {
     }
 }
 
-/* ================= SEPARATE DELIVERY PARTNER PORTAL (NOT ON SELLER PAGE FLOW) ================= */
+/* ================= DEDICATED DELIVERY PARTNER VIEW (ONLY DELIVERY ORDERS, LOCKED FROM BUYER/SELLER) ================= */
 
 function removeLegacyInlineDeliverySection() {
     document.querySelectorAll("#deliveryPartnerSection").forEach(function(el) {
@@ -612,75 +619,104 @@ function removeLegacyInlineDeliverySection() {
     });
 }
 
-function ensurePartnerNavTrigger() {
+function ensureDedicatedDeliveryWorkspace() {
     removeLegacyInlineDeliverySection();
-    const navRight = document.querySelector(".nav-right");
-    if (!navRight) return;
+    const partnerModal = document.getElementById("deliveryPartnerPortalModal");
+    if (partnerModal) partnerModal.style.display = "none";
 
-    let btn = document.getElementById("openPartnerPortalBtn");
-    if (!btn) {
-        btn = document.createElement("button");
-        btn.type = "button";
-        btn.id = "openPartnerPortalBtn";
-        btn.onclick = function() { openDeliveryPartnerPortal(); };
-        btn.innerText = "🛵 Partner";
-        btn.style.cssText = "padding:8px 12px;border-radius:10px;border:1px solid #166534;background:#f0fdf4;color:#14532d;font-weight:700;font-size:12px;cursor:pointer;";
-        navRight.insertBefore(btn, navRight.firstChild);
+    let sec = document.getElementById("deliveryPartnerDedicatedView");
+    if (!sec) {
+        sec = document.createElement("section");
+        sec.id = "deliveryPartnerDedicatedView";
+        sec.style.cssText = "max-width:1120px;margin:28px auto 48px;padding:20px;display:none;";
+        const footer = document.querySelector("footer");
+        if (footer && footer.parentNode) {
+            footer.parentNode.insertBefore(sec, footer);
+        } else {
+            document.body.appendChild(sec);
+        }
+    }
+    return sec;
+}
+
+function toggleNonPartnerSectionsForDeliveryRole(hideAllOtherViews) {
+    const mainEl = document.querySelector("main");
+    const heroEl = document.querySelector(".hero") || document.getElementById("heroSection");
+    const prodSec = document.getElementById("productsSection");
+    const filterSec = document.getElementById("buyerFilterSection");
+    const sellerQuick = document.getElementById("sellerQuickActions");
+    const notifSec = document.getElementById("sellerNotificationsSection");
+    const impactSec = document.getElementById("impactSection") || document.querySelector(".impact-section");
+
+    [mainEl, heroEl, prodSec, filterSec, sellerQuick, notifSec, impactSec].forEach(function(el) {
+        if (!el) return;
+        if (hideAllOtherViews) {
+            el.setAttribute("data-prev-display", el.style.display || "");
+            el.style.display = "none";
+        } else {
+            const prev = el.getAttribute("data-prev-display");
+            if (prev !== null) {
+                el.style.display = prev;
+                el.removeAttribute("data-prev-display");
+            }
+        }
+    });
+
+    if (hideAllOtherViews) {
+        hideAllWorkspaces();
     }
 }
 
 function openDeliveryPartnerPortal() {
-    removeLegacyInlineDeliverySection();
+    if (!isPartnerUser()) {
+        alert("Delivery Partner portal is accessible only via Delivery Partner login.");
+        return;
+    }
     isDeliveryPortalOpen = true;
-    ensureDeliveryPartnerPortalModal();
+    isDeliveryPartnerLoggedIn = true;
     renderDeliveryPartnerPortal();
-    const modal = document.getElementById("deliveryPartnerPortalModal");
-    if (modal) modal.style.display = "flex";
+    const sec = ensureDedicatedDeliveryWorkspace();
+    if (sec) sec.style.display = "block";
 }
 
 function closeDeliveryPartnerPortal() {
     isDeliveryPortalOpen = false;
-    const modal = document.getElementById("deliveryPartnerPortalModal");
-    if (modal) modal.style.display = "none";
 }
 
 function ensureDeliveryPartnerPortalModal() {
     removeLegacyInlineDeliverySection();
-    let modal = document.getElementById("deliveryPartnerPortalModal");
-    if (!modal) {
-        modal = document.createElement("div");
-        modal.id = "deliveryPartnerPortalModal";
-        modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:10000;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
-        modal.innerHTML =
-            '<div id="deliveryPartnerPortalCard" style="background:#f9fafb;border:1px solid #d1fae5;border-radius:14px;max-width:980px;width:100%;max-height:90vh;overflow-y:auto;padding:20px;position:relative;box-shadow:0 20px 50px rgba(0,0,0,0.25);">' +
-                '<button type="button" onclick="closeDeliveryPartnerPortal()" style="position:absolute;top:14px;right:16px;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:4px 10px;font-size:16px;font-weight:700;cursor:pointer;">×</button>' +
-                '<div id="deliveryPartnerPortalContent"></div>' +
-            '</div>';
-        document.body.appendChild(modal);
+    ensureDedicatedDeliveryWorkspace();
+    return null;
+}
+
+function ensurePartnerNavTrigger() {
+    removeLegacyInlineDeliverySection();
+    const navBtn = document.getElementById("openPartnerPortalBtn");
+    if (navBtn && navBtn.parentNode) {
+        navBtn.parentNode.removeChild(navBtn);
     }
-    return modal;
 }
 
 function loginDeliveryPartner() {
-    const nameInput = document.getElementById("deliveryPartnerNameInput");
-    const pinInput = document.getElementById("deliveryPartnerPinInput");
-    const nameVal = ((nameInput && nameInput.value) || "").trim();
-    const pinVal = ((pinInput && pinInput.value) || "").trim();
-
-    if (pinVal !== DELIVERY_PARTNER_PIN) {
-        alert("Invalid Delivery Partner PIN. Use demo PIN: " + DELIVERY_PARTNER_PIN);
-        if (pinInput) pinInput.focus();
+    if (!isPartnerUser()) {
+        alert("Delivery Partner role login required.");
         return;
     }
-
-    activeDeliveryPartnerName = nameVal || "Karthik (Delivery Partner)";
+    activeDeliveryPartnerName = (currentUser && currentUser.name) || activeDeliveryPartnerName || "Karthik (Delivery Partner)";
     isDeliveryPartnerLoggedIn = true;
     renderDeliveryPartnerPortal();
 }
 
 function logoutDeliveryPartner() {
-    isDeliveryPartnerLoggedIn = false;
-    renderDeliveryPartnerPortal();
+    if (confirm("Lock & sign out of Delivery Partner role?")) {
+        isDeliveryPartnerLoggedIn = false;
+        currentUser = null;
+        isEmailOtpVerified = false;
+        karigarWallet.lockedRole = null;
+        try { localStorage.removeItem("karigar_user"); } catch (e) {}
+        saveKarigarWalletState();
+        updateUIRole();
+    }
 }
 
 function togglePlayStoreChecklistItem(key) {
@@ -690,18 +726,18 @@ function togglePlayStoreChecklistItem(key) {
 }
 
 async function acceptCodOrder(orderId) {
-    if (!isDeliveryPartnerLoggedIn) {
-        alert("Delivery partner login required first.");
+    if (!isPartnerUser()) {
+        alert("Only Delivery Partner role can accept delivery orders.");
         return;
     }
     const target = codOrdersList.find(function(o) { return o.id === orderId; });
     if (!target) return;
 
-    const partnerName = activeDeliveryPartnerName || "Karthik (Delivery Partner)";
+    const partnerName = (currentUser && currentUser.name) || activeDeliveryPartnerName || "Karthik (Delivery Partner)";
     const updatedFields = {
         deliveryPartnerName: partnerName,
         deliveryAcceptedAt: Date.now(),
-        status: "Out for Delivery via Courier"
+        status: "Out for Delivery"
     };
 
     target.deliveryPartnerName = updatedFields.deliveryPartnerName;
@@ -721,15 +757,15 @@ async function acceptCodOrder(orderId) {
 }
 
 function unlockCodOrderQrWithOtp(orderId) {
-    if (!isDeliveryPartnerLoggedIn) {
-        alert("Delivery partner login required first.");
+    if (!isPartnerUser()) {
+        alert("Only Delivery Partner role can verify OTP & unlock QR.");
         return;
     }
     const target = codOrdersList.find(function(o) { return o.id === orderId; });
     if (!target) return;
 
     if (!target.deliveryPartnerName) {
-        alert("Delivery partner must accept this COD order first.");
+        alert("Accept this delivery order first.");
         return;
     }
 
@@ -755,8 +791,8 @@ function unlockCodOrderQrWithOtp(orderId) {
 }
 
 async function markCodOrderDeliveredAndPaid(orderId) {
-    if (!isDeliveryPartnerLoggedIn) {
-        alert("Delivery partner login required first.");
+    if (!isPartnerUser()) {
+        alert("Only Delivery Partner role can mark orders delivered.");
         return;
     }
     const target = codOrdersList.find(function(o) { return o.id === orderId; });
@@ -788,114 +824,83 @@ async function markCodOrderDeliveredAndPaid(orderId) {
 }
 
 function renderDeliveryPartnerPortal() {
-    ensureDeliveryPartnerPortalModal();
-    const container = document.getElementById("deliveryPartnerPortalContent");
-    if (!container) return;
+    const sec = ensureDedicatedDeliveryWorkspace();
+    if (!sec) return;
 
+    if (!isPartnerUser()) {
+        sec.style.display = "none";
+        return;
+    }
+
+    sec.style.display = "block";
     const payeeUpi = getEffectivePayeeUpi();
     const payeeName = getEffectivePayeeName();
-    const nameInputEl = document.getElementById("deliveryPartnerNameInput");
-    const currentPartnerInputVal = nameInputEl && document.activeElement === nameInputEl
-        ? nameInputEl.value
-        : activeDeliveryPartnerName;
+    const partnerDisplay = (currentUser && currentUser.name) || activeDeliveryPartnerName || "Karthik (Delivery Partner)";
 
-    const completedChecks = Object.values(playStoreChecklistState).filter(Boolean).length;
+    const ordersHtml = codOrdersList.length === 0
+        ? '<div style="margin-top:14px;padding:18px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;color:#6b7280;font-size:13px;">No delivery orders assigned yet. Place a Cash on Delivery order from Buyer view to test delivery acceptance and 4-digit OTP QR unlock.</div>'
+        : '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:14px;margin-top:14px;">' +
+          codOrdersList.map(function(order) {
+              const isAccepted = Boolean(order.deliveryPartnerName);
+              const isUnlocked = Boolean(unlockedDeliveryOrderIds[order.id]);
+              const amountNum = Math.max(1, Number(order.totalAmount || 1250));
+              const qrData = buildUpiQrUrl(payeeUpi, payeeName, amountNum, order.productName || "Delivery Craft");
 
-    const partnerBodyHtml = !isDeliveryPartnerLoggedIn
-        ? '<div style="margin-top:12px;padding:14px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">' +
-              '<div>' +
-                  '<div style="font-weight:700;font-size:13px;color:#111827;">🔒 Delivery Partner Login Required</div>' +
-                  '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Enter Delivery Partner Name & PIN (Demo PIN: <strong>' + DELIVERY_PARTNER_PIN + '</strong>) to accept COD orders and unlock doorstep GPay QR.</div>' +
-              '</div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-                  '<input type="text" id="deliveryPartnerNameInput" value="' + currentPartnerInputVal + '" placeholder="Partner name" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;min-width:175px;">' +
-                  '<input type="password" id="deliveryPartnerPinInput" maxlength="4" placeholder="PIN (1234)" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;width:95px;">' +
-                  '<button type="button" onclick="loginDeliveryPartner()" style="padding:7px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Partner Login</button>' +
-              '</div>' +
-          '</div>'
-        : '<div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#dcfce7;color:#14532d;font-size:12px;">' +
-              '<span>✓ Active Partner: <strong>' + activeDeliveryPartnerName + '</strong></span>' +
-              '<button type="button" onclick="logoutDeliveryPartner()" style="padding:5px 10px;border-radius:6px;border:1px solid #166534;background:#fff;color:#166534;font-weight:700;font-size:11px;cursor:pointer;">Lock Partner View</button>' +
-          '</div>' +
-          (codOrdersList.length === 0
-              ? '<p style="margin:10px 0 0;font-size:13px;color:#6b7280;">No Cash on Delivery orders yet. Place a COD order from Buyer checkout to test assignment and OTP QR unlock.</p>'
-              : '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px;margin-top:12px;">' +
-                codOrdersList.map(function(order) {
-                    const isAccepted = Boolean(order.deliveryPartnerName);
-                    const isUnlocked = Boolean(unlockedDeliveryOrderIds[order.id]);
-                    const amountNum = Math.max(1, Number(order.totalAmount || 1250));
-                    const qrData = buildUpiQrUrl(payeeUpi, payeeName, amountNum, order.productName || "COD Craft");
-
-                    return (
-                        '<div style="padding:14px;border:1px solid #d1d5db;border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px;">' +
-                            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
-                                '<div>' +
-                                    '<div style="font-weight:700;font-size:14px;color:#111827;">' + (order.productName || "Craft Item") + ' (' + (order.qty || 1) + ' pcs)</div>' +
-                                    '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Buyer: ' + (order.buyerName || "Buyer") + ' · ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
-                                    '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Address: ' + (order.address || "—") + '</div>' +
+              return (
+                  '<div style="padding:14px;border:1px solid #d1d5db;border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px;">' +
+                      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+                          '<div>' +
+                              '<div style="font-weight:700;font-size:14px;color:#111827;">' + (order.productName || "Craft Item") + ' (' + (order.qty || 1) + ' pcs)</div>' +
+                              '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Buyer: ' + (order.buyerName || "Buyer") + ' · ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
+                              '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Address: ' + (order.address || "—") + '</div>' +
+                          '</div>' +
+                          '<span style="font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;background:' + (isAccepted ? "#dcfce7" : "#fef3c7") + ';color:' + (isAccepted ? "#166534" : "#92400e") + ';">' +
+                              (isAccepted ? "Accepted" : "Pending Pickup") +
+                          '</span>' +
+                      '</div>' +
+                      '<div style="font-size:12px;color:#374151;"><strong>Status:</strong> ' + (order.status || "Pending Delivery") + '</div>' +
+                      (!isAccepted
+                          ? '<button type="button" onclick="acceptCodOrder(\'' + order.id + '\')" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Accept Delivery Order</button>'
+                          : '<div style="padding-top:6px;border-top:1px solid #e5e7eb;">' +
+                                '<div style="font-size:12px;color:#166534;font-weight:600;margin-bottom:6px;">Partner: ' + order.deliveryPartnerName + '</div>' +
+                                '<div style="display:flex;gap:6px;">' +
+                                    '<input type="text" id="partnerOtpInput_' + order.id + '" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit OTP" style="flex:1;padding:7px 9px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;">' +
+                                    '<button type="button" onclick="unlockCodOrderQrWithOtp(\'' + order.id + '\')" style="padding:7px 10px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Unlock QR</button>' +
                                 '</div>' +
-                                '<span style="font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;background:' + (isAccepted ? "#dcfce7" : "#fef3c7") + ';color:' + (isAccepted ? "#166534" : "#92400e") + ';">' +
-                                    (isAccepted ? "Accepted" : "Unassigned") +
-                                '</span>' +
-                            '</div>' +
-                            '<div style="font-size:12px;color:#374151;"><strong>Status:</strong> ' + (order.status || "COD Pending") + '</div>' +
-                            (!isAccepted
-                                ? '<button type="button" onclick="acceptCodOrder(\'' + order.id + '\')" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Accept COD Order</button>'
-                                : '<div style="padding-top:6px;border-top:1px solid #e5e7eb;">' +
-                                      '<div style="font-size:12px;color:#166534;font-weight:600;margin-bottom:6px;">Assigned to: ' + order.deliveryPartnerName + '</div>' +
-                                      '<div style="display:flex;gap:6px;">' +
-                                          '<input type="text" id="partnerOtpInput_' + order.id + '" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit OTP" style="flex:1;padding:7px 9px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;">' +
-                                          '<button type="button" onclick="unlockCodOrderQrWithOtp(\'' + order.id + '\')" style="padding:7px 10px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Unlock QR</button>' +
-                                      '</div>' +
-                                      (isUnlocked
-                                          ? '<div style="margin-top:10px;padding:10px;border:1px solid #166534;border-radius:8px;background:#f0fdf4;">' +
-                                                '<div style="display:flex;gap:10px;align-items:center;">' +
-                                                    '<img src="' + qrData.qrUrl + '" alt="Delivery GPay QR" style="width:104px;height:104px;border-radius:8px;background:#fff;padding:4px;border:1px solid #d1d5db;">' +
-                                                    '<div style="font-size:12px;color:#14532d;">' +
-                                                        '<div style="font-weight:700;">✓ GPay QR Unlocked</div>' +
-                                                        '<div style="margin-top:2px;">UPI: ' + payeeUpi + '</div>' +
-                                                        '<div style="margin-top:2px;">Collect: ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
-                                                        '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:4px;font-weight:600;color:#1d4ed8;text-decoration:underline;">Open GPay / UPI</a>' +
-                                                    '</div>' +
-                                                '</div>' +
-                                                '<button type="button" onclick="markCodOrderDeliveredAndPaid(\'' + order.id + '\')" style="margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Mark Delivered & Paid</button>' +
-                                            '</div>'
-                                          : '<div style="margin-top:6px;font-size:11px;color:#6b7280;">🔒 Enter buyer\'s 4-digit OTP to unlock GPay scanner QR.</div>') +
-                                  '</div>') +
-                        '</div>'
-                    );
-                }).join("") +
-                '</div>');
+                                (isUnlocked
+                                    ? '<div style="margin-top:10px;padding:10px;border:1px solid #166534;border-radius:8px;background:#f0fdf4;">' +
+                                          '<div style="display:flex;gap:10px;align-items:center;">' +
+                                              '<img src="' + qrData.qrUrl + '" alt="Delivery GPay QR" style="width:104px;height:104px;border-radius:8px;background:#fff;padding:4px;border:1px solid #d1d5db;">' +
+                                              '<div style="font-size:12px;color:#14532d;">' +
+                                                  '<div style="font-weight:700;">✓ GPay QR Unlocked</div>' +
+                                                  '<div style="margin-top:2px;">UPI: ' + payeeUpi + '</div>' +
+                                                  '<div style="margin-top:2px;">Collect: ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
+                                                  '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:4px;font-weight:600;color:#1d4ed8;text-decoration:underline;">Open GPay / UPI</a>' +
+                                              '</div>' +
+                                          '</div>' +
+                                          '<button type="button" onclick="markCodOrderDeliveredAndPaid(\'' + order.id + '\')" style="margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Mark Delivered & Paid</button>' +
+                                      '</div>'
+                                    : '<div style="margin-top:6px;font-size:11px;color:#6b7280;">🔒 Enter buyer\'s 4-digit OTP to unlock GPay scanner QR.</div>') +
+                            '</div>') +
+                  '</div>'
+              );
+          }).join("") +
+          '</div>';
 
-    const checklistHtml =
-        '<div style="margin-top:14px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-                '<strong style="font-size:13px;color:#111827;">📱 Play Store Readiness Tracker (' + completedChecks + '/4)</strong>' +
-                '<span style="font-size:11px;color:#6b7280;">Click items to track .aab & Play Console steps</span>' +
+    sec.innerHTML =
+        '<div style="background:#f9fafb;border:1px solid #bbf7d0;border-radius:16px;padding:20px;">' +
+            '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid #e5e7eb;">' +
+                '<div>' +
+                    '<div style="font-size:11px;font-weight:700;color:#166534;letter-spacing:0.6px;">DELIVERY PARTNER WORKSPACE (LOCKED TO DELIVERY ONLY)</div>' +
+                    '<h2 style="margin:2px 0 0;font-size:20px;color:#111827;">🚚 Delivery Orders Queue</h2>' +
+                '</div>' +
+                '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+                    '<span style="font-size:12px;padding:6px 10px;border-radius:8px;background:#dcfce7;color:#14532d;font-weight:700;">Partner: ' + partnerDisplay + '</span>' +
+                    '<button type="button" onclick="logoutDeliveryPartner()" style="padding:6px 12px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#374151;font-weight:700;font-size:12px;cursor:pointer;">Switch / Lock Role</button>' +
+                '</div>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:10px;font-size:12px;">' +
-                '<button type="button" onclick="togglePlayStoreChecklistItem(\'manifestAdded\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.manifestAdded ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
-                    (playStoreChecklistState.manifestAdded ? "☑" : "☐") + ' PWA manifest.json & sw.js linked' +
-                '</button>' +
-                '<button type="button" onclick="togglePlayStoreChecklistItem(\'assetLinksReady\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.assetLinksReady ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
-                    (playStoreChecklistState.assetLinksReady ? "☑" : "☐") + ' assetlinks.json & signed .aab ready' +
-                '</button>' +
-                '<button type="button" onclick="togglePlayStoreChecklistItem(\'dataSafetyDone\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.dataSafetyDone ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
-                    (playStoreChecklistState.dataSafetyDone ? "☑" : "☐") + ' Play Console Data Safety & Rating' +
-                '</button>' +
-                '<button type="button" onclick="togglePlayStoreChecklistItem(\'closedTestingDone\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.closedTestingDone ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
-                    (playStoreChecklistState.closedTestingDone ? "☑" : "☐") + ' Closed Testing & Store Listing' +
-                '</button>' +
-            '</div>' +
+            ordersHtml +
         '</div>';
-
-    container.innerHTML =
-        '<div style="padding-right:36px;">' +
-            '<h3 style="margin:0;font-size:17px;color:#111827;">🛵 Delivery Partner Portal (Separate Role View)</h3>' +
-            '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Separate from Buyer & Seller pages—partners accept COD orders, verify doorstep 4-digit OTP to unlock GPay QR, and mark delivered.</div>' +
-        '</div>' +
-        partnerBodyHtml +
-        checklistHtml;
 }
 
 /* ================= SELLER NOTIFICATIONS (AMAZON-STYLE: PACK & SHIP VIA COURIER) ================= */
@@ -905,6 +910,7 @@ function saveSellerNotifications() {
 }
 
 function addSellerNotification(title, detail, orderId, dispatchStage) {
+    if (isPartnerUser()) return;
     const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     sellerNotifications.unshift({
         id: "notif_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
@@ -920,6 +926,7 @@ function addSellerNotification(title, detail, orderId, dispatchStage) {
 }
 
 async function advanceSellerOrderDispatch(notifId, nextStage) {
+    if (isPartnerUser()) return;
     let linkedOrderId = null;
     sellerNotifications = sellerNotifications.map(function(n) {
         if (n.id === notifId) {
@@ -1100,11 +1107,40 @@ function handleBulkOrderSubmit(event) {
     alert("📦 Bulk Request Sent!");
 }
 
-/* ================= LOGIN, ROLE LOCK & OCR ================= */
+/* ================= LOGIN (SELLER / BUYER / DELIVERY PARTNER), ROLE LOCK & OCR ================= */
 
 let selectedRoleInModal = "seller";
 
+function ensureThreeRoleCardsAndPinInput() {
+    const submitBtn = document.getElementById("authSubmitBtn");
+    const form = document.querySelector("#authModal .auth-form");
+    const sellerCard = document.getElementById("roleCardSeller");
+    const buyerCard = document.getElementById("roleCardBuyer");
+
+    if (sellerCard && buyerCard && !document.getElementById("roleCardDelivery")) {
+        const delCard = document.createElement("button");
+        delCard.type = "button";
+        delCard.id = "roleCardDelivery";
+        delCard.className = buyerCard.className.replace("active", "").trim();
+        delCard.onclick = function() { selectRole("delivery"); };
+        delCard.style.cssText = "padding:10px;border-radius:10px;border:1px solid #d1d5db;background:#fff;color:#111827;font-weight:700;font-size:12px;cursor:pointer;";
+        delCard.innerHTML = "🚚 Delivery Partner";
+        buyerCard.parentNode.appendChild(delCard);
+    }
+
+    if (form && submitBtn && !document.getElementById("deliveryPartnerPinAuthBlock")) {
+        const pinBlock = document.createElement("div");
+        pinBlock.id = "deliveryPartnerPinAuthBlock";
+        pinBlock.style.cssText = "margin-top:12px;text-align:left;display:none;";
+        pinBlock.innerHTML =
+            '<label for="authDeliveryPinInput" style="display:block;margin-bottom:6px;">Delivery Partner PIN (Demo: 1234)</label>' +
+            '<input type="password" id="authDeliveryPinInput" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit PIN (1234)" style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px;box-sizing:border-box;">';
+        form.insertBefore(pinBlock, submitBtn);
+    }
+}
+
 function ensureBuyerAddressFieldInModal() {
+    ensureThreeRoleCardsAndPinInput();
     const submitBtn = document.getElementById("authSubmitBtn");
     const form = document.querySelector("#authModal .auth-form");
     if (!form || !submitBtn) return null;
@@ -1144,8 +1180,10 @@ function openAuthModal() {
     ensureBuyerAddressFieldInModal();
 
     if (karigarWallet.lockedRole && currentUser) {
-        const roleUpper = karigarWallet.lockedRole.toUpperCase();
-        alert("Account locked as " + roleUpper + "! Seller cannot switch to Buyer and Buyer cannot switch to Seller.");
+        const roleLabel = karigarWallet.lockedRole === "delivery"
+            ? "DELIVERY PARTNER"
+            : karigarWallet.lockedRole.toUpperCase();
+        alert("Account locked as " + roleLabel + "! Cannot switch roles without locking out.");
         return;
     }
 
@@ -1179,28 +1217,51 @@ function selectRole(role) {
     selectedRoleInModal = role;
     const sellerCard = document.getElementById("roleCardSeller");
     const buyerCard = document.getElementById("roleCardBuyer");
+    const delCard = document.getElementById("roleCardDelivery");
     const submitBtn = document.getElementById("authSubmitBtn");
     const nameInput = document.getElementById("authUserName");
     const aadhaarBlock = document.getElementById("sellerAadhaarBlock");
     const buyerAddrBlock = document.getElementById("buyerDeliveryAddressBlock");
+    const delPinBlock = document.getElementById("deliveryPartnerPinAuthBlock");
+
+    if (sellerCard) sellerCard.classList.remove("active");
+    if (buyerCard) buyerCard.classList.remove("active");
+    if (delCard) {
+        delCard.classList.remove("active");
+        delCard.style.borderColor = "#d1d5db";
+        delCard.style.background = "#fff";
+    }
 
     if (role === "seller") {
         if (sellerCard) sellerCard.classList.add("active");
-        if (buyerCard) buyerCard.classList.remove("active");
         if (aadhaarBlock) aadhaarBlock.classList.remove("hidden");
         if (buyerAddrBlock) buyerAddrBlock.style.display = "none";
+        if (delPinBlock) delPinBlock.style.display = "none";
         if (submitBtn) submitBtn.innerText = "✦ Enter KarigarAI as Seller";
-        if (nameInput && (!nameInput.value || nameInput.value.indexOf("Buyer") !== -1)) {
+        if (nameInput && (!nameInput.value || nameInput.value.indexOf("Buyer") !== -1 || nameInput.value.indexOf("Delivery") !== -1)) {
             nameInput.value = "Ramesh Kumar (Artisan)";
         }
-    } else {
+    } else if (role === "buyer") {
         if (buyerCard) buyerCard.classList.add("active");
-        if (sellerCard) sellerCard.classList.remove("active");
         if (aadhaarBlock) aadhaarBlock.classList.add("hidden");
         if (buyerAddrBlock) buyerAddrBlock.style.display = "block";
+        if (delPinBlock) delPinBlock.style.display = "none";
         if (submitBtn) submitBtn.innerText = "🛍 Enter KarigarAI as Buyer";
-        if (nameInput && (!nameInput.value || nameInput.value.indexOf("Artisan") !== -1)) {
+        if (nameInput && (!nameInput.value || nameInput.value.indexOf("Artisan") !== -1 || nameInput.value.indexOf("Delivery") !== -1)) {
             nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
+        }
+    } else {
+        if (delCard) {
+            delCard.classList.add("active");
+            delCard.style.borderColor = "#166534";
+            delCard.style.background = "#f0fdf4";
+        }
+        if (aadhaarBlock) aadhaarBlock.classList.add("hidden");
+        if (buyerAddrBlock) buyerAddrBlock.style.display = "none";
+        if (delPinBlock) delPinBlock.style.display = "block";
+        if (submitBtn) submitBtn.innerText = "🚚 Enter Delivery Orders Only";
+        if (nameInput && (!nameInput.value || nameInput.value.indexOf("Artisan") !== -1 || nameInput.value.indexOf("Buyer") !== -1)) {
+            nameInput.value = "Karthik (Delivery Partner)";
         }
     }
 }
@@ -1407,14 +1468,19 @@ function quickLogin(role) {
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
     const addrInput = document.getElementById("buyerDeliveryAddressInput");
+    const pinInput = document.getElementById("authDeliveryPinInput");
 
     if (role === "seller") {
         if (nameInput) nameInput.value = "Ramesh Kumar (Artisan)";
         if (contactInput && !contactInput.value.trim()) contactInput.value = "demo.seller@karigarai.in";
-    } else {
+    } else if (role === "buyer") {
         if (nameInput) nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
         if (contactInput && !contactInput.value.trim()) contactInput.value = "demo.buyer@karigarai.in";
         if (addrInput && !addrInput.value.trim()) addrInput.value = "Anna Nagar, Chennai, Tamil Nadu";
+    } else {
+        if (nameInput) nameInput.value = "Karthik (Delivery Partner)";
+        if (contactInput && !contactInput.value.trim()) contactInput.value = "partner@karigarai.in";
+        if (pinInput && !pinInput.value.trim()) pinInput.value = DELIVERY_PARTNER_PIN;
     }
 
     const emailVal = contactInput ? contactInput.value.trim() : "";
@@ -1430,6 +1496,17 @@ function quickLogin(role) {
         alert("Delivery Address is required for Buyer.");
         return;
     }
+    if (role === "delivery") {
+        const pinVal = ((pinInput && pinInput.value) || "").trim();
+        if (pinVal !== DELIVERY_PARTNER_PIN) {
+            alert("Invalid Delivery Partner PIN. Use demo PIN: " + DELIVERY_PARTNER_PIN);
+            if (pinInput) pinInput.focus();
+            return;
+        }
+        activeDeliveryPartnerName = nameInput.value.trim() || "Karthik (Delivery Partner)";
+        isDeliveryPartnerLoggedIn = true;
+    }
+
     applyUserLogin(role, nameInput.value.trim(), emailVal, addrVal);
     const modal = document.getElementById("authModal");
     if (modal) modal.classList.add("hidden");
@@ -1443,6 +1520,7 @@ function handleAuthSubmit(event) {
     const contactInput = document.getElementById("authUserContact");
     const otpInput = document.getElementById("otpInput");
     const addrInput = document.getElementById("buyerDeliveryAddressInput");
+    const pinInput = document.getElementById("authDeliveryPinInput");
 
     const name = nameInput ? nameInput.value.trim() : "";
     const contact = contactInput ? contactInput.value.trim() : "";
@@ -1484,6 +1562,15 @@ function handleAuthSubmit(event) {
             if (addrInput) addrInput.focus();
             return;
         }
+    } else if (effectiveRole === "delivery") {
+        const pinVal = ((pinInput && pinInput.value) || "").trim();
+        if (pinVal !== DELIVERY_PARTNER_PIN) {
+            alert("Invalid Delivery Partner PIN. Use demo PIN: " + DELIVERY_PARTNER_PIN);
+            if (pinInput) pinInput.focus();
+            return;
+        }
+        activeDeliveryPartnerName = name || "Karthik (Delivery Partner)";
+        isDeliveryPartnerLoggedIn = true;
     }
 
     applyUserLogin(effectiveRole, name, contact, deliveryAddress);
@@ -1516,6 +1603,10 @@ function updateUIRole() {
     ensureBuyerAddressFieldInModal();
 
     if (!currentUser || !isEmailOtpVerified) {
+        toggleNonPartnerSectionsForDeliveryRole(false);
+        const sec = ensureDedicatedDeliveryWorkspace();
+        if (sec) sec.style.display = "none";
+
         const modal = document.getElementById("authModal");
         if (modal) {
             modal.classList.remove("hidden");
@@ -1526,6 +1617,7 @@ function updateUIRole() {
         return;
     }
 
+    const isPartner = currentUser.role === "delivery";
     const isSeller = currentUser.role === "seller";
     const avatar = document.getElementById("headerAvatar");
     const userName = document.getElementById("headerUserName");
@@ -1539,16 +1631,31 @@ function updateUIRole() {
     const inventoryEyebrow = document.getElementById("inventoryEyebrow");
     const inventoryTitle = document.getElementById("inventoryTitle");
 
-    if (avatar) avatar.innerText = isSeller ? "A" : "B";
-    if (userName) userName.innerText = isSeller ? "Artisan" : "Retailer";
-    if (roleBadge) roleBadge.innerText = isSeller ? "Seller (Locked)" : "Buyer (Locked)";
-    if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
+    if (avatar) avatar.innerText = isPartner ? "D" : (isSeller ? "A" : "B");
+    if (userName) userName.innerText = isPartner ? "Partner" : (isSeller ? "Artisan" : "Retailer");
+    if (roleBadge) roleBadge.innerText = isPartner ? "Delivery Partner (Locked)" : (isSeller ? "Seller (Locked)" : "Buyer (Locked)");
+    if (notifIcon) notifIcon.innerText = isPartner ? "🚚" : (isSeller ? "✦" : "🛍");
 
     if (notifText) {
-        notifText.innerHTML = isSeller
-            ? "Logged in as <strong>" + currentUser.name + " (Seller Locked)</strong>. AI business tools are active."
-            : "Logged in as <strong>" + currentUser.name + " (Buyer Locked)</strong>. Showing available handmade crafts.";
+        notifText.innerHTML = isPartner
+            ? "Logged in as <strong>" + currentUser.name + " (Delivery Partner Locked)</strong>. Showing delivery orders only."
+            : (isSeller
+                ? "Logged in as <strong>" + currentUser.name + " (Seller Locked)</strong>. AI business tools are active."
+                : "Logged in as <strong>" + currentUser.name + " (Buyer Locked)</strong>. Showing available handmade crafts.");
     }
+
+    if (isPartner) {
+        isDeliveryPartnerLoggedIn = true;
+        toggleNonPartnerSectionsForDeliveryRole(true);
+        renderDeliveryPartnerPortal();
+        renderKarigarTopRightBox();
+        ensurePartnerNavTrigger();
+        return;
+    }
+
+    toggleNonPartnerSectionsForDeliveryRole(false);
+    const partnerSec = ensureDedicatedDeliveryWorkspace();
+    if (partnerSec) partnerSec.style.display = "none";
 
     if (heroBadge) heroBadge.innerHTML = isSeller ? "<span>✦</span> AI-POWERED BUSINESS MANAGER" : "<span>🛍</span> HANDMADE MARKETPLACE";
     if (heroTitle) heroTitle.innerHTML = isSeller ? "Turn your craft<br>into a <span>digital business.</span>" : "Discover authentic crafts<br><span>directly from Indian artisans.</span>";
@@ -1580,6 +1687,7 @@ function updateUIRole() {
 }
 
 function handleHeroAction() {
+    if (isPartnerUser()) return;
     if (!currentUser) {
         openAuthModal();
         return;
@@ -1623,6 +1731,7 @@ function renderKarigarTopRightBox() {
 }
 
 function openKarigarRechargeModal() {
+    if (isPartnerUser()) return;
     let modal = document.getElementById("karigarRechargeModal");
     if (!modal) {
         modal = document.createElement("div");
@@ -1672,6 +1781,7 @@ function detectCraftCategory(nameText) {
 }
 
 async function deleteCustomProduct(productId) {
+    if (isPartnerUser()) return;
     customSellerProducts = customSellerProducts.filter(function(item) { return item.id !== productId; });
     saveProductsToStorage();
     renderCustomProductsToBuyerGrid();
@@ -1684,6 +1794,7 @@ async function deleteCustomProduct(productId) {
 }
 
 function renderCustomProductsToBuyerGrid() {
+    if (isPartnerUser()) return;
     const grid = document.getElementById("productsGrid");
     const noResultsBox = document.getElementById("noSearchResultsBox");
     if (!grid) return;
@@ -1732,6 +1843,7 @@ function renderCustomProductsToBuyerGrid() {
 }
 
 async function publishSellerProduct() {
+    if (isPartnerUser()) return;
     const nameElem = document.getElementById("productName");
     const descElem = document.getElementById("productDescription");
     const priceElem = document.getElementById("recommendedPrice");
@@ -1811,6 +1923,7 @@ function filterBuyerProducts() {
 }
 
 function orderProduct(name, price) {
+    if (isPartnerUser()) return;
     const modal = document.getElementById("orderModal");
     const nameInput = document.getElementById("orderProductName");
     const priceInput = document.getElementById("orderProductPrice");
@@ -1843,6 +1956,7 @@ function closeOrderModal() {
 
 async function handleOrderSubmit(event) {
     event.preventDefault();
+    if (isPartnerUser()) return;
     const orderModal = document.getElementById("orderModal");
     const name = (document.getElementById("orderProductName") || {}).value || "Craft Item";
     const price = (document.getElementById("orderProductPrice") || {}).value || "";
@@ -1987,6 +2101,10 @@ function hideAllWorkspaces() {
 }
 
 function openWorkspace(id) {
+    if (isPartnerUser()) {
+        alert("Delivery Partner role is locked to delivery orders only.");
+        return;
+    }
     if (!currentUser || currentUser.role !== "seller") {
         alert("Please login as Seller first to open AI tools.");
         openAuthModal();
@@ -2121,9 +2239,11 @@ function initKarigarApp() {
     startRealtimeFirestoreOrdersSync();
     startRealtimeSellerPayoutSync();
     updateUIRole();
-    renderCustomProductsToBuyerGrid();
-    renderSellerBulkOrders();
-    renderSellerNotifications();
+    if (!isPartnerUser()) {
+        renderCustomProductsToBuyerGrid();
+        renderSellerBulkOrders();
+        renderSellerNotifications();
+    }
     renderKarigarTopRightBox();
 }
 
@@ -2138,12 +2258,10 @@ window.addEventListener("click", function(event) {
     const orderModal = document.getElementById("orderModal");
     const bulkOrderModal = document.getElementById("bulkOrderModal");
     const rechargeModal = document.getElementById("karigarRechargeModal");
-    const partnerModal = document.getElementById("deliveryPartnerPortalModal");
     if (event.target === authModal) closeAuthModal();
     if (event.target === orderModal) closeOrderModal();
     if (event.target === bulkOrderModal) closeBulkOrderModal();
     if (event.target === rechargeModal) closeKarigarRechargeModal();
-    if (event.target === partnerModal) closeDeliveryPartnerPortal();
 });
 
 setInterval(removeLegacyInlineDeliverySection, 400);
