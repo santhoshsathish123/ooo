@@ -606,7 +606,15 @@ function renderOrderModalPaymentSection() {
 
 /* ================= SEPARATE DELIVERY PARTNER PORTAL (NOT ON SELLER PAGE FLOW) ================= */
 
+function removeLegacyInlineDeliverySection() {
+    const legacySec = document.getElementById("deliveryPartnerSection");
+    if (legacySec && legacySec.parentNode) {
+        legacySec.parentNode.removeChild(legacySec);
+    }
+}
+
 function ensurePartnerNavTrigger() {
+    removeLegacyInlineDeliverySection();
     const navRight = document.querySelector(".nav-right");
     if (!navRight) return;
 
@@ -637,6 +645,7 @@ function closeDeliveryPartnerPortal() {
 }
 
 function ensureDeliveryPartnerPortalModal() {
+    removeLegacyInlineDeliverySection();
     let modal = document.getElementById("deliveryPartnerPortalModal");
     if (!modal) {
         modal = document.createElement("div");
@@ -2053,6 +2062,7 @@ function calculatePrice() {
 /* ================= INITIALIZATION ================= */
 
 function initKarigarApp() {
+    removeLegacyInlineDeliverySection();
     setupPwaSupport();
     readProductsFromStorage();
     readCodOrdersFromStorage();
