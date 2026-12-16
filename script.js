@@ -29,6 +29,7 @@ const SELLER_PAYOUT_QR_KEY = "karigar_seller_payout_upi_v1";
 const VERIFIED_EMAILS_KEY = "karigar_verified_emails_v1";
 const CUSTOM_PRODUCTS_KEY = "karigar_custom_products";
 const COD_ORDERS_STORAGE_KEY = "karigar_cod_orders_v1";
+const DELIVERY_PARTNER_PIN = "1234";
 const FIRESTORE_PRODUCTS_COLLECTION = "products";
 const FIRESTORE_ORDERS_COLLECTION = "orders";
 const FIRESTORE_PAYOUT_DOC_PATH = ["settings", "seller_payout"];
@@ -52,7 +53,14 @@ let usedBuyerOrderUtrs = new Set();
 
 let codOrdersList = [];
 let activeDeliveryPartnerName = "Karthik (Delivery Partner)";
+let isDeliveryPartnerLoggedIn = false;
 let unlockedDeliveryOrderIds = {};
+let playStoreChecklistState = {
+    manifestAdded: true,
+    assetLinksReady: false,
+    dataSafetyDone: false,
+    closedTestingDone: false
+};
 
 let verifiedEmailsList = [];
 try {
@@ -333,6 +341,23 @@ function persistAllAppState() {
     saveKarigarWalletState();
 }
 
+/* ================= STEP 2: PWA AUTO-SETUP (MANIFEST + SERVICE WORKER) ================= */
+
+function setupPwaSupport() {
+    if (!document.querySelector('link[rel="manifest"]')) {
+        const manifestLink = document.createElement("link");
+        manifestLink.rel = "manifest";
+        manifestLink.href = "./manifest.json";
+        document.head.appendChild(manifestLink);
+    }
+
+    if ("serviceWorker" in navigator && window.location.protocol.indexOf("http") === 0) {
+        navigator.serviceWorker.register("./sw.js").catch(function(err) {
+            console.warn("Service worker registration note:", err);
+        });
+    }
+}
+
 /* ================= SELLER PAYOUT QR & PUBLISHED PRODUCTS ================= */
 
 function ensureSellerPayoutQrSection() {
@@ -588,7 +613,7 @@ function renderOrderModalPaymentSection() {
     }
 }
 
-/* ================= DELIVERY PARTNER SECTION (ACCEPT COD + 4-DIGIT OTP QR UNLOCK) ================= */
+/* ================= STEP 1 & STEP 3: DELIVERY PARTNER LOGIN + COD + PLAY STORE CHECKLIST ================= */
 
 function ensureDeliveryPartnerSection() {
     let section = document.getElementById("deliveryPartnerSection");
@@ -609,14 +634,39 @@ function ensureDeliveryPartnerSection() {
     return section;
 }
 
-function updateDeliveryPartnerName() {
-    const input = document.getElementById("deliveryPartnerNameInput");
-    const val = ((input && input.value) || "").trim();
-    activeDeliveryPartnerName = val || "Karthik (Delivery Partner)";
+function loginDeliveryPartner() {
+    const nameInput = document.getElementById("deliveryPartnerNameInput");
+    const pinInput = document.getElementById("deliveryPartnerPinInput");
+    const nameVal = ((nameInput && nameInput.value) || "").trim();
+    const pinVal = ((pinInput && pinInput.value) || "").trim();
+
+    if (pinVal !== DELIVERY_PARTNER_PIN) {
+        alert("Invalid Delivery Partner PIN. Use demo PIN: " + DELIVERY_PARTNER_PIN);
+        if (pinInput) pinInput.focus();
+        return;
+    }
+
+    activeDeliveryPartnerName = nameVal || "Karthik (Delivery Partner)";
+    isDeliveryPartnerLoggedIn = true;
+    renderDeliveryPartnerSection();
+}
+
+function logoutDeliveryPartner() {
+    isDeliveryPartnerLoggedIn = false;
+    renderDeliveryPartnerSection();
+}
+
+function togglePlayStoreChecklistItem(key) {
+    if (!(key in playStoreChecklistState)) return;
+    playStoreChecklistState[key] = !playStoreChecklistState[key];
     renderDeliveryPartnerSection();
 }
 
 async function acceptCodOrder(orderId) {
+    if (!isDeliveryPartnerLoggedIn) {
+        alert("Delivery partner login required first.");
+        return;
+    }
     const target = codOrdersList.find(function(o) { return o.id === orderId; });
     if (!target) return;
 
@@ -644,6 +694,10 @@ async function acceptCodOrder(orderId) {
 }
 
 function unlockCodOrderQrWithOtp(orderId) {
+    if (!isDeliveryPartnerLoggedIn) {
+        alert("Delivery partner login required first.");
+        return;
+    }
     const target = codOrdersList.find(function(o) { return o.id === orderId; });
     if (!target) return;
 
@@ -674,6 +728,10 @@ function unlockCodOrderQrWithOtp(orderId) {
 }
 
 async function markCodOrderDeliveredAndPaid(orderId) {
+    if (!isDeliveryPartnerLoggedIn) {
+        alert("Delivery partner login required first.");
+        return;
+    }
     const target = codOrdersList.find(function(o) { return o.id === orderId; });
     if (!target) return;
 
@@ -713,68 +771,103 @@ function renderDeliveryPartnerSection() {
         ? nameInputEl.value
         : activeDeliveryPartnerName;
 
-    const cardsHtml = codOrdersList.length === 0
-        ? '<p style="margin:8px 0 0;font-size:13px;color:#6b7280;">No Cash on Delivery orders yet. Place a COD order from the buyer modal to test assignment and OTP QR unlock.</p>'
-        : '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:12px;">' +
-          codOrdersList.map(function(order) {
-              const isAccepted = Boolean(order.deliveryPartnerName);
-              const isUnlocked = Boolean(unlockedDeliveryOrderIds[order.id]);
-              const amountNum = Math.max(1, Number(order.totalAmount || 1250));
-              const qrData = buildUpiQrUrl(payeeUpi, payeeName, amountNum, order.productName || "COD Craft");
+    const completedChecks = Object.values(playStoreChecklistState).filter(Boolean).length;
 
-              return (
-                  '<div style="padding:14px;border:1px solid #d1d5db;border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px;">' +
-                      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
-                          '<div>' +
-                              '<div style="font-weight:700;font-size:14px;color:#111827;">' + (order.productName || "Craft Item") + ' (' + (order.qty || 1) + ' pcs)</div>' +
-                              '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Buyer: ' + (order.buyerName || "Buyer") + ' · ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
-                              '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Address: ' + (order.address || "—") + '</div>' +
-                          '</div>' +
-                          '<span style="font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;background:' + (isAccepted ? "#dcfce7" : "#fef3c7") + ';color:' + (isAccepted ? "#166534" : "#92400e") + ';">' +
-                              (isAccepted ? "Accepted" : "Unassigned") +
-                          '</span>' +
-                      '</div>' +
-                      '<div style="font-size:12px;color:#374151;"><strong>Status:</strong> ' + (order.status || "COD Pending") + '</div>' +
-                      (!isAccepted
-                          ? '<button type="button" onclick="acceptCodOrder(\'' + order.id + '\')" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Accept COD Order</button>'
-                          : '<div style="padding-top:6px;border-top:1px solid #e5e7eb;">' +
-                                '<div style="font-size:12px;color:#166534;font-weight:600;margin-bottom:6px;">Assigned to: ' + order.deliveryPartnerName + '</div>' +
-                                '<div style="display:flex;gap:6px;">' +
-                                    '<input type="text" id="partnerOtpInput_' + order.id + '" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit OTP" style="flex:1;padding:7px 9px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;">' +
-                                    '<button type="button" onclick="unlockCodOrderQrWithOtp(\'' + order.id + '\')" style="padding:7px 10px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Unlock QR</button>' +
+    const partnerBodyHtml = !isDeliveryPartnerLoggedIn
+        ? '<div style="margin-top:12px;padding:14px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">' +
+              '<div>' +
+                  '<div style="font-weight:700;font-size:13px;color:#111827;">🔒 Delivery Partner Portal Locked (Separate Role View)</div>' +
+                  '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Enter Delivery Partner Name & PIN (Demo PIN: <strong>' + DELIVERY_PARTNER_PIN + '</strong>) to view COD pickups, accept orders, and unlock doorstep GPay QR.</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+                  '<input type="text" id="deliveryPartnerNameInput" value="' + currentPartnerInputVal + '" placeholder="Partner name" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;min-width:175px;">' +
+                  '<input type="password" id="deliveryPartnerPinInput" maxlength="4" placeholder="PIN (1234)" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;width:95px;">' +
+                  '<button type="button" onclick="loginDeliveryPartner()" style="padding:7px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Partner Login</button>' +
+              '</div>' +
+          '</div>'
+        : '<div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#dcfce7;color:#14532d;font-size:12px;">' +
+              '<span>✓ Logged in as <strong>' + activeDeliveryPartnerName + '</strong></span>' +
+              '<button type="button" onclick="logoutDeliveryPartner()" style="padding:5px 10px;border-radius:6px;border:1px solid #166534;background:#fff;color:#166534;font-weight:700;font-size:11px;cursor:pointer;">Lock Partner View</button>' +
+          '</div>' +
+          (codOrdersList.length === 0
+              ? '<p style="margin:10px 0 0;font-size:13px;color:#6b7280;">No Cash on Delivery orders yet. Place a COD order from Buyer checkout to test assignment and OTP QR unlock.</p>'
+              : '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:12px;">' +
+                codOrdersList.map(function(order) {
+                    const isAccepted = Boolean(order.deliveryPartnerName);
+                    const isUnlocked = Boolean(unlockedDeliveryOrderIds[order.id]);
+                    const amountNum = Math.max(1, Number(order.totalAmount || 1250));
+                    const qrData = buildUpiQrUrl(payeeUpi, payeeName, amountNum, order.productName || "COD Craft");
+
+                    return (
+                        '<div style="padding:14px;border:1px solid #d1d5db;border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px;">' +
+                            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+                                '<div>' +
+                                    '<div style="font-weight:700;font-size:14px;color:#111827;">' + (order.productName || "Craft Item") + ' (' + (order.qty || 1) + ' pcs)</div>' +
+                                    '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Buyer: ' + (order.buyerName || "Buyer") + ' · ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
+                                    '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Address: ' + (order.address || "—") + '</div>' +
                                 '</div>' +
-                                (isUnlocked
-                                    ? '<div style="margin-top:10px;padding:10px;border:1px solid #166534;border-radius:8px;background:#f0fdf4;">' +
-                                          '<div style="display:flex;gap:10px;align-items:center;">' +
-                                              '<img src="' + qrData.qrUrl + '" alt="Delivery GPay QR" style="width:104px;height:104px;border-radius:8px;background:#fff;padding:4px;border:1px solid #d1d5db;">' +
-                                              '<div style="font-size:12px;color:#14532d;">' +
-                                                  '<div style="font-weight:700;">✓ GPay QR Unlocked</div>' +
-                                                  '<div style="margin-top:2px;">UPI: ' + payeeUpi + '</div>' +
-                                                  '<div style="margin-top:2px;">Collect: ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
-                                                  '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:4px;font-weight:600;color:#1d4ed8;text-decoration:underline;">Open GPay / UPI</a>' +
-                                              '</div>' +
-                                          '</div>' +
-                                          '<button type="button" onclick="markCodOrderDeliveredAndPaid(\'' + order.id + '\')" style="margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Mark Delivered & Paid</button>' +
-                                      '</div>'
-                                    : '<div style="margin-top:6px;font-size:11px;color:#6b7280;">🔒 Enter buyer\'s 4-digit OTP to unlock GPay scanner QR.</div>') +
-                            '</div>') +
-                  '</div>'
-              );
-          }).join("") +
-          '</div>';
+                                '<span style="font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;background:' + (isAccepted ? "#dcfce7" : "#fef3c7") + ';color:' + (isAccepted ? "#166534" : "#92400e") + ';">' +
+                                    (isAccepted ? "Accepted" : "Unassigned") +
+                                '</span>' +
+                            '</div>' +
+                            '<div style="font-size:12px;color:#374151;"><strong>Status:</strong> ' + (order.status || "COD Pending") + '</div>' +
+                            (!isAccepted
+                                ? '<button type="button" onclick="acceptCodOrder(\'' + order.id + '\')" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Accept COD Order</button>'
+                                : '<div style="padding-top:6px;border-top:1px solid #e5e7eb;">' +
+                                      '<div style="font-size:12px;color:#166534;font-weight:600;margin-bottom:6px;">Assigned to: ' + order.deliveryPartnerName + '</div>' +
+                                      '<div style="display:flex;gap:6px;">' +
+                                          '<input type="text" id="partnerOtpInput_' + order.id + '" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit OTP" style="flex:1;padding:7px 9px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;">' +
+                                          '<button type="button" onclick="unlockCodOrderQrWithOtp(\'' + order.id + '\')" style="padding:7px 10px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Unlock QR</button>' +
+                                      '</div>' +
+                                      (isUnlocked
+                                          ? '<div style="margin-top:10px;padding:10px;border:1px solid #166534;border-radius:8px;background:#f0fdf4;">' +
+                                                '<div style="display:flex;gap:10px;align-items:center;">' +
+                                                    '<img src="' + qrData.qrUrl + '" alt="Delivery GPay QR" style="width:104px;height:104px;border-radius:8px;background:#fff;padding:4px;border:1px solid #d1d5db;">' +
+                                                    '<div style="font-size:12px;color:#14532d;">' +
+                                                        '<div style="font-weight:700;">✓ GPay QR Unlocked</div>' +
+                                                        '<div style="margin-top:2px;">UPI: ' + payeeUpi + '</div>' +
+                                                        '<div style="margin-top:2px;">Collect: ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
+                                                        '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:4px;font-weight:600;color:#1d4ed8;text-decoration:underline;">Open GPay / UPI</a>' +
+                                                    '</div>' +
+                                                '</div>' +
+                                                '<button type="button" onclick="markCodOrderDeliveredAndPaid(\'' + order.id + '\')" style="margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Mark Delivered & Paid</button>' +
+                                            '</div>'
+                                          : '<div style="margin-top:6px;font-size:11px;color:#6b7280;">🔒 Enter buyer\'s 4-digit OTP to unlock GPay scanner QR.</div>') +
+                                  '</div>') +
+                        '</div>'
+                    );
+                }).join("") +
+                '</div>');
+
+    const checklistHtml =
+        '<div style="margin-top:14px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+                '<strong style="font-size:13px;color:#111827;">📱 Play Store Readiness Tracker (' + completedChecks + '/4)</strong>' +
+                '<span style="font-size:11px;color:#6b7280;">Click items to track .aab & Play Console steps</span>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:10px;font-size:12px;">' +
+                '<button type="button" onclick="togglePlayStoreChecklistItem(\'manifestAdded\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.manifestAdded ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
+                    (playStoreChecklistState.manifestAdded ? "☑" : "☐") + ' PWA manifest.json & sw.js linked' +
+                '</button>' +
+                '<button type="button" onclick="togglePlayStoreChecklistItem(\'assetLinksReady\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.assetLinksReady ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
+                    (playStoreChecklistState.assetLinksReady ? "☑" : "☐") + ' assetlinks.json & signed .aab ready' +
+                '</button>' +
+                '<button type="button" onclick="togglePlayStoreChecklistItem(\'dataSafetyDone\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.dataSafetyDone ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
+                    (playStoreChecklistState.dataSafetyDone ? "☑" : "☐") + ' Play Console Data Safety & Rating' +
+                '</button>' +
+                '<button type="button" onclick="togglePlayStoreChecklistItem(\'closedTestingDone\')" style="text-align:left;padding:8px;border-radius:8px;border:1px solid #d1d5db;background:' + (playStoreChecklistState.closedTestingDone ? "#f0fdf4" : "#f9fafb") + ';cursor:pointer;">' +
+                    (playStoreChecklistState.closedTestingDone ? "☑" : "☐") + ' Closed Testing & Store Listing' +
+                '</button>' +
+            '</div>' +
+        '</div>';
 
     section.innerHTML =
-        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">' +
-            '<div>' +
-                '<h3 style="margin:0;font-size:16px;color:#111827;">🛵 Delivery Partner Console (COD Accept & OTP QR Unlock)</h3>' +
-                '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Accept a COD order, then enter the 4-digit delivery OTP at the buyer\'s doorstep to unlock the GPay/UPI QR.</div>' +
-            '</div>' +
-            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
-                '<input type="text" id="deliveryPartnerNameInput" value="' + currentPartnerInputVal + '" placeholder="Delivery partner name" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;min-width:190px;">' +
-                '<button type="button" onclick="updateDeliveryPartnerName()" style="padding:7px 12px;border-radius:8px;border:1px solid #166534;background:#fff;color:#166534;font-weight:700;font-size:12px;cursor:pointer;">Set Partner</button>' +
-            '</div>' +
+        '<div>' +
+            '<h3 style="margin:0;font-size:16px;color:#111827;">🛵 Delivery Partner Console (COD Accept & OTP QR Unlock)</h3>' +
+            '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Separate partner login gates COD acceptance, doorstep 4-digit OTP QR unlock, and Play Store readiness tracking.</div>' +
         '</div>' +
-        cardsHtml;
+        partnerBodyHtml +
+        checklistHtml;
 }
 
 /* ================= SELLER NOTIFICATIONS ================= */
@@ -1942,6 +2035,7 @@ function calculatePrice() {
 /* ================= INITIALIZATION ================= */
 
 function initKarigarApp() {
+    setupPwaSupport();
     readProductsFromStorage();
     readCodOrdersFromStorage();
     ensureBuyerAddressFieldInModal();
