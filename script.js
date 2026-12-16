@@ -28,6 +28,7 @@ const KARIGAR_WIN_PREFIX = "KARIGAR_LOCK_STATE_V6:";
 const SELLER_PAYOUT_QR_KEY = "karigar_seller_payout_upi_v1";
 const VERIFIED_EMAILS_KEY = "karigar_verified_emails_v1";
 const CUSTOM_PRODUCTS_KEY = "karigar_custom_products";
+const COD_ORDERS_STORAGE_KEY = "karigar_cod_orders_v1";
 const FIRESTORE_PRODUCTS_COLLECTION = "products";
 const FIRESTORE_ORDERS_COLLECTION = "orders";
 const FIRESTORE_PAYOUT_DOC_PATH = ["settings", "seller_payout"];
@@ -48,6 +49,10 @@ let knownOrderIds = new Set();
 let hasLoadedInitialOrders = false;
 let activeOrderUnitPrice = 1250;
 let usedBuyerOrderUtrs = new Set();
+
+let codOrdersList = [];
+let activeDeliveryPartnerName = "Karthik (Delivery Partner)";
+let unlockedDeliveryOrderIds = {};
 
 let verifiedEmailsList = [];
 try {
@@ -159,6 +164,36 @@ function saveProductsToStorage() {
     } catch (e) {}
 }
 
+function readCodOrdersFromStorage() {
+    try {
+        const saved = localStorage.getItem(COD_ORDERS_STORAGE_KEY);
+        if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) codOrdersList = parsed;
+        }
+    } catch (e) {}
+    return codOrdersList;
+}
+
+function saveCodOrdersToStorage() {
+    try {
+        localStorage.setItem(COD_ORDERS_STORAGE_KEY, JSON.stringify(codOrdersList));
+    } catch (e) {}
+}
+
+function upsertCodOrder(orderRecord) {
+    if (!orderRecord || orderRecord.paymentMode !== "COD") return;
+    const idx = codOrdersList.findIndex(function(item) { return item.id === orderRecord.id; });
+    if (idx !== -1) {
+        codOrdersList[idx] = Object.assign({}, codOrdersList[idx], orderRecord);
+    } else {
+        codOrdersList.unshift(orderRecord);
+    }
+    codOrdersList.sort(function(a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    saveCodOrdersToStorage();
+    renderDeliveryPartnerSection();
+}
+
 function startRealtimeFirestoreProductsSync() {
     const db = getFirestoreDb();
     if (!db) {
@@ -212,6 +247,7 @@ function startRealtimeFirestoreOrdersSync() {
         .orderBy("createdAt", "desc")
         .onSnapshot(
             function(snapshot) {
+                const cloudCodOrders = [];
                 snapshot.docChanges().forEach(function(change) {
                     if (change.type === "added") {
                         const orderId = change.doc.id;
@@ -231,6 +267,18 @@ function startRealtimeFirestoreOrdersSync() {
                         }
                     }
                 });
+
+                snapshot.forEach(function(doc) {
+                    const data = doc.data() || {};
+                    if (data.paymentMode === "COD") {
+                        cloudCodOrders.push(Object.assign({ id: doc.id }, data));
+                    }
+                });
+                if (cloudCodOrders.length > 0) {
+                    codOrdersList = cloudCodOrders;
+                    saveCodOrdersToStorage();
+                }
+                renderDeliveryPartnerSection();
                 hasLoadedInitialOrders = true;
             },
             function(error) {
@@ -264,6 +312,7 @@ function startRealtimeSellerPayoutSync() {
                 }
                 renderSellerPayoutQrPreview();
                 renderOrderModalPaymentSection();
+                renderDeliveryPartnerSection();
             },
             function(error) {
                 console.warn("Firestore payout sync note:", error);
@@ -275,6 +324,7 @@ function persistAllAppState() {
     try {
         if (currentUser) localStorage.setItem("karigar_user", JSON.stringify(currentUser));
         saveProductsToStorage();
+        saveCodOrdersToStorage();
         localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
         localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
         localStorage.setItem("karigar_seller_notifications", JSON.stringify(sellerNotifications));
@@ -371,6 +421,7 @@ async function saveSellerPayoutUpi() {
     persistAllAppState();
     renderSellerPayoutQrPreview();
     renderOrderModalPaymentSection();
+    renderDeliveryPartnerSection();
 
     const db = getFirestoreDb();
     if (db) {
@@ -535,6 +586,196 @@ function renderOrderModalPaymentSection() {
                 '</div>';
         }
     }
+}
+
+/* ================= DELIVERY PARTNER SECTION (ACCEPT COD + 4-DIGIT OTP QR UNLOCK) ================= */
+
+function ensureDeliveryPartnerSection() {
+    let section = document.getElementById("deliveryPartnerSection");
+    if (!section) {
+        section = document.createElement("section");
+        section.id = "deliveryPartnerSection";
+        section.className = "buyer-filter-card";
+        section.style.cssText = "margin: 24px auto; max-width: 1120px; padding: 18px; border: 1px solid #d1fae5; border-radius: 14px; background: #f9fafb;";
+
+        const ordersAnchor =
+            document.getElementById("bulkWorkspace") ||
+            document.getElementById("productsSection") ||
+            document.querySelector("main") ||
+            document.body;
+
+        if (ordersAnchor && ordersAnchor.parentNode) {
+            ordersAnchor.parentNode.insertBefore(section, ordersAnchor.nextSibling);
+        } else {
+            document.body.appendChild(section);
+        }
+    }
+    renderDeliveryPartnerSection();
+    return section;
+}
+
+function updateDeliveryPartnerName() {
+    const input = document.getElementById("deliveryPartnerNameInput");
+    const val = ((input && input.value) || "").trim();
+    activeDeliveryPartnerName = val || "Karthik (Delivery Partner)";
+    renderDeliveryPartnerSection();
+}
+
+async function acceptCodOrder(orderId) {
+    const target = codOrdersList.find(function(o) { return o.id === orderId; });
+    if (!target) return;
+
+    const partnerName = activeDeliveryPartnerName || "Karthik (Delivery Partner)";
+    const updatedFields = {
+        deliveryPartnerName: partnerName,
+        deliveryAcceptedAt: Date.now(),
+        status: "Accepted by Delivery Partner (" + partnerName + ")"
+    };
+
+    target.deliveryPartnerName = updatedFields.deliveryPartnerName;
+    target.deliveryAcceptedAt = updatedFields.deliveryAcceptedAt;
+    target.status = updatedFields.status;
+    saveCodOrdersToStorage();
+    renderDeliveryPartnerSection();
+
+    const db = getFirestoreDb();
+    if (db) {
+        try {
+            await db.collection(FIRESTORE_ORDERS_COLLECTION).doc(orderId).set(updatedFields, { merge: true });
+        } catch (err) {
+            console.warn("Firestore delivery accept note:", err);
+        }
+    }
+}
+
+function unlockCodOrderQrWithOtp(orderId) {
+    const target = codOrdersList.find(function(o) { return o.id === orderId; });
+    if (!target) return;
+
+    if (!target.deliveryPartnerName) {
+        alert("Delivery partner must accept this COD order first.");
+        return;
+    }
+
+    const inputEl = document.getElementById("partnerOtpInput_" + orderId);
+    const enteredOtp = ((inputEl && inputEl.value) || "").trim();
+    const expectedOtp = String(target.codDeliveryOtp || "").trim();
+
+    if (!/^\d{4}$/.test(enteredOtp)) {
+        alert("Enter the 4-digit delivery OTP from the buyer.");
+        if (inputEl) inputEl.focus();
+        return;
+    }
+
+    if (enteredOtp !== expectedOtp) {
+        unlockedDeliveryOrderIds[orderId] = false;
+        alert("Incorrect 4-digit OTP. Check the OTP shared by the buyer.");
+        renderDeliveryPartnerSection();
+        return;
+    }
+
+    unlockedDeliveryOrderIds[orderId] = true;
+    renderDeliveryPartnerSection();
+}
+
+async function markCodOrderDeliveredAndPaid(orderId) {
+    const target = codOrdersList.find(function(o) { return o.id === orderId; });
+    if (!target) return;
+
+    if (!unlockedDeliveryOrderIds[orderId]) {
+        alert("Verify the 4-digit OTP first to unlock the GPay payment QR.");
+        return;
+    }
+
+    const updatedFields = {
+        status: "Delivered & Paid via GPay/UPI",
+        deliveredAt: Date.now()
+    };
+
+    target.status = updatedFields.status;
+    target.deliveredAt = updatedFields.deliveredAt;
+    saveCodOrdersToStorage();
+    renderDeliveryPartnerSection();
+
+    const db = getFirestoreDb();
+    if (db) {
+        try {
+            await db.collection(FIRESTORE_ORDERS_COLLECTION).doc(orderId).set(updatedFields, { merge: true });
+        } catch (err) {
+            console.warn("Firestore delivery complete note:", err);
+        }
+    }
+}
+
+function renderDeliveryPartnerSection() {
+    const section = document.getElementById("deliveryPartnerSection");
+    if (!section) return;
+
+    const payeeUpi = getEffectivePayeeUpi();
+    const payeeName = getEffectivePayeeName();
+
+    const cardsHtml = codOrdersList.length === 0
+        ? '<p style="margin:8px 0 0;font-size:13px;color:#6b7280;">No Cash on Delivery orders yet. Place a COD order from the buyer modal to test assignment and OTP QR unlock.</p>'
+        : '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:12px;">' +
+          codOrdersList.map(function(order) {
+              const isAccepted = Boolean(order.deliveryPartnerName);
+              const isUnlocked = Boolean(unlockedDeliveryOrderIds[order.id]);
+              const amountNum = Math.max(1, Number(order.totalAmount || 1250));
+              const qrData = buildUpiQrUrl(payeeUpi, payeeName, amountNum, order.productName || "COD Craft");
+
+              return (
+                  '<div style="padding:14px;border:1px solid #d1d5db;border-radius:12px;background:#fff;display:flex;flex-direction:column;gap:8px;">' +
+                      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+                          '<div>' +
+                              '<div style="font-weight:700;font-size:14px;color:#111827;">' + (order.productName || "Craft Item") + ' (' + (order.qty || 1) + ' pcs)</div>' +
+                              '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Buyer: ' + (order.buyerName || "Buyer") + ' · ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
+                              '<div style="font-size:12px;color:#6b7280;margin-top:2px;">Address: ' + (order.address || "—") + '</div>' +
+                          '</div>' +
+                          '<span style="font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;background:' + (isAccepted ? "#dcfce7" : "#fef3c7") + ';color:' + (isAccepted ? "#166534" : "#92400e") + ';">' +
+                              (isAccepted ? "Accepted" : "Unassigned") +
+                          '</span>' +
+                      '</div>' +
+                      '<div style="font-size:12px;color:#374151;"><strong>Status:</strong> ' + (order.status || "COD Pending") + '</div>' +
+                      (!isAccepted
+                          ? '<button type="button" onclick="acceptCodOrder(\'' + order.id + '\')" style="padding:8px 12px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Accept COD Order</button>'
+                          : '<div style="padding-top:6px;border-top:1px solid #e5e7eb;">' +
+                                '<div style="font-size:12px;color:#166534;font-weight:600;margin-bottom:6px;">Assigned to: ' + order.deliveryPartnerName + '</div>' +
+                                '<div style="display:flex;gap:6px;">' +
+                                    '<input type="text" id="partnerOtpInput_' + order.id + '" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit OTP" style="flex:1;padding:7px 9px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;">' +
+                                    '<button type="button" onclick="unlockCodOrderQrWithOtp(\'' + order.id + '\')" style="padding:7px 10px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Unlock QR</button>' +
+                                '</div>' +
+                                (isUnlocked
+                                    ? '<div style="margin-top:10px;padding:10px;border:1px solid #166534;border-radius:8px;background:#f0fdf4;">' +
+                                          '<div style="display:flex;gap:10px;align-items:center;">' +
+                                              '<img src="' + qrData.qrUrl + '" alt="Delivery GPay QR" style="width:104px;height:104px;border-radius:8px;background:#fff;padding:4px;border:1px solid #d1d5db;">' +
+                                              '<div style="font-size:12px;color:#14532d;">' +
+                                                  '<div style="font-weight:700;">✓ GPay QR Unlocked</div>' +
+                                                  '<div style="margin-top:2px;">UPI: ' + payeeUpi + '</div>' +
+                                                  '<div style="margin-top:2px;">Collect: ₹' + amountNum.toLocaleString("en-IN") + '</div>' +
+                                                  '<a href="' + qrData.upiUri + '" style="display:inline-block;margin-top:4px;font-weight:600;color:#1d4ed8;text-decoration:underline;">Open GPay / UPI</a>' +
+                                              '</div>' +
+                                          '</div>' +
+                                          '<button type="button" onclick="markCodOrderDeliveredAndPaid(\'' + order.id + '\')" style="margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:none;background:#166534;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">Mark Delivered & Paid</button>' +
+                                      '</div>'
+                                    : '<div style="margin-top:6px;font-size:11px;color:#6b7280;">🔒 Enter buyer\'s 4-digit OTP to unlock GPay scanner QR.</div>') +
+                            '</div>') +
+                  '</div>'
+              );
+          }).join("") +
+          '</div>';
+
+    section.innerHTML =
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">' +
+            '<div>' +
+                '<h3 style="margin:0;font-size:16px;color:#111827;">🛵 Delivery Partner Console (COD Accept & OTP QR Unlock)</h3>' +
+                '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Accept a COD order, then enter the 4-digit delivery OTP at the buyer\'s doorstep to unlock the GPay/UPI QR.</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
+                '<input type="text" id="deliveryPartnerNameInput" value="' + activeDeliveryPartnerName + '" placeholder="Delivery partner name" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;min-width:190px;">' +
+                '<button type="button" onclick="updateDeliveryPartnerName()" style="padding:7px 12px;border-radius:8px;border:1px solid #166534;background:#fff;color:#166534;font-weight:700;font-size:12px;cursor:pointer;">Set Partner</button>' +
+            '</div>' +
+        '</div>' +
+        cardsHtml;
 }
 
 /* ================= SELLER NOTIFICATIONS ================= */
@@ -1171,6 +1412,7 @@ function updateUIRole() {
     renderSellerBulkOrders();
     renderSellerNotifications();
     renderKarigarTopRightBox();
+    renderDeliveryPartnerSection();
 }
 
 function handleHeroAction() {
@@ -1467,7 +1709,10 @@ async function handleOrderSubmit(event) {
         }
         orderStatus = "Paid & Placed (UPI)";
     } else {
-        orderStatus = "Cash on Delivery (OTP Issued for Delivery Partner)";
+        if (!activeCodDeliveryOtp) {
+            activeCodDeliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+        }
+        orderStatus = "Cash on Delivery (Pending Delivery Partner)";
     }
 
     const targetProd = customSellerProducts.find(function(p) { return p.name === name; });
@@ -1524,7 +1769,7 @@ async function handleOrderSubmit(event) {
         totalAmount: totalAmount,
         paymentMode: activeBuyerPaymentMode === "cod" ? "COD" : "UPI",
         codDeliveryOtp: activeBuyerPaymentMode === "cod" ? activeCodDeliveryOtp : null,
-        codQrUnlockedByOtp: false,
+        deliveryPartnerName: null,
         payeeUpi: payeeUpi,
         utr: utr || null,
         qty: qty,
@@ -1538,6 +1783,10 @@ async function handleOrderSubmit(event) {
 
     if (utr) usedBuyerOrderUtrs.add(utr);
     knownOrderIds.add(orderRecord.id);
+
+    if (activeBuyerPaymentMode === "cod") {
+        upsertCodOrder(orderRecord);
+    }
 
     if (db) {
         try {
@@ -1694,9 +1943,11 @@ function calculatePrice() {
 
 document.addEventListener("DOMContentLoaded", function() {
     readProductsFromStorage();
+    readCodOrdersFromStorage();
     ensureBuyerAddressFieldInModal();
     ensureBuyerOrderPaymentBlock();
     renderOrderModalPaymentSection();
+    ensureDeliveryPartnerSection();
     startRealtimeFirestoreProductsSync();
     startRealtimeFirestoreOrdersSync();
     startRealtimeSellerPayoutSync();
