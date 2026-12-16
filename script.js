@@ -607,10 +607,9 @@ function renderOrderModalPaymentSection() {
 /* ================= SEPARATE DELIVERY PARTNER PORTAL (NOT ON SELLER PAGE FLOW) ================= */
 
 function removeLegacyInlineDeliverySection() {
-    const legacySec = document.getElementById("deliveryPartnerSection");
-    if (legacySec && legacySec.parentNode) {
-        legacySec.parentNode.removeChild(legacySec);
-    }
+    document.querySelectorAll("#deliveryPartnerSection").forEach(function(el) {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
 }
 
 function ensurePartnerNavTrigger() {
@@ -631,6 +630,7 @@ function ensurePartnerNavTrigger() {
 }
 
 function openDeliveryPartnerPortal() {
+    removeLegacyInlineDeliverySection();
     isDeliveryPortalOpen = true;
     ensureDeliveryPartnerPortalModal();
     renderDeliveryPartnerPortal();
@@ -1470,6 +1470,7 @@ function applyUserLogin(role, name, contact, deliveryAddress) {
 }
 
 function updateUIRole() {
+    removeLegacyInlineDeliverySection();
     ensureBuyerAddressFieldInModal();
 
     if (!currentUser || !isEmailOtpVerified) {
@@ -2099,3 +2100,5 @@ window.addEventListener("click", function(event) {
     if (event.target === rechargeModal) closeKarigarRechargeModal();
     if (event.target === partnerModal) closeDeliveryPartnerPortal();
 });
+
+setInterval(removeLegacyInlineDeliverySection, 400);
