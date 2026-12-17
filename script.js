@@ -1113,29 +1113,42 @@ let selectedRoleInModal = "seller";
 
 function ensureThreeRoleCardsAndPinInput() {
     const submitBtn = document.getElementById("authSubmitBtn");
-    const form = document.querySelector("#authModal .auth-form");
+    const form = document.querySelector("#authModal .auth-form") || document.querySelector("#authModal form") || document.getElementById("authModal");
     const sellerCard = document.getElementById("roleCardSeller");
     const buyerCard = document.getElementById("roleCardBuyer");
 
     if (sellerCard && buyerCard && !document.getElementById("roleCardDelivery")) {
-        const delCard = document.createElement("button");
-        delCard.type = "button";
-        delCard.id = "roleCardDelivery";
-        delCard.className = buyerCard.className.replace("active", "").trim();
-        delCard.onclick = function() { selectRole("delivery"); };
-        delCard.style.cssText = "padding:10px;border-radius:10px;border:1px solid #d1d5db;background:#fff;color:#111827;font-weight:700;font-size:12px;cursor:pointer;";
-        delCard.innerHTML = "🚚 Delivery Partner";
-        buyerCard.parentNode.appendChild(delCard);
+        const roleGrid = buyerCard.parentElement;
+        if (roleGrid) {
+            roleGrid.style.display = "grid";
+            roleGrid.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+            roleGrid.style.gap = "10px";
+
+            const delCard = document.createElement("button");
+            delCard.type = "button";
+            delCard.id = "roleCardDelivery";
+            delCard.onclick = function() { selectRole("delivery"); };
+            delCard.style.cssText = "padding:12px 8px;border-radius:12px;border:1.5px solid #d1d5db;background:#fff;color:#111827;font-weight:700;font-size:12px;cursor:pointer;text-align:center;";
+            delCard.innerHTML =
+                '<div style="font-size:16px;margin-bottom:4px;">🚚</div>' +
+                '<div style="font-weight:700;font-size:13px;">Delivery Partner</div>' +
+                '<div style="font-size:11px;color:#4b5563;margin-top:2px;">Delivery Orders Only</div>';
+            roleGrid.appendChild(delCard);
+        }
     }
 
-    if (form && submitBtn && !document.getElementById("deliveryPartnerPinAuthBlock")) {
+    if (form && !document.getElementById("deliveryPartnerPinAuthBlock")) {
         const pinBlock = document.createElement("div");
         pinBlock.id = "deliveryPartnerPinAuthBlock";
         pinBlock.style.cssText = "margin-top:12px;text-align:left;display:none;";
         pinBlock.innerHTML =
-            '<label for="authDeliveryPinInput" style="display:block;margin-bottom:6px;">Delivery Partner PIN (Demo: 1234)</label>' +
-            '<input type="password" id="authDeliveryPinInput" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit PIN (1234)" style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px;box-sizing:border-box;">';
-        form.insertBefore(pinBlock, submitBtn);
+            '<label for="authDeliveryPinInput" style="display:block;margin-bottom:6px;font-weight:600;font-size:13px;">Delivery Partner PIN (Demo: 1234)</label>' +
+            '<input type="password" id="authDeliveryPinInput" maxlength="4" inputmode="numeric" placeholder="Enter PIN (1234)" style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px;box-sizing:border-box;">';
+        if (submitBtn && submitBtn.parentNode === form) {
+            form.insertBefore(pinBlock, submitBtn);
+        } else {
+            form.appendChild(pinBlock);
+        }
     }
 }
 
@@ -1224,8 +1237,16 @@ function selectRole(role) {
     const buyerAddrBlock = document.getElementById("buyerDeliveryAddressBlock");
     const delPinBlock = document.getElementById("deliveryPartnerPinAuthBlock");
 
-    if (sellerCard) sellerCard.classList.remove("active");
-    if (buyerCard) buyerCard.classList.remove("active");
+    if (sellerCard) {
+        sellerCard.classList.remove("active");
+        sellerCard.style.borderColor = "#e5e7eb";
+        sellerCard.style.background = "#fff";
+    }
+    if (buyerCard) {
+        buyerCard.classList.remove("active");
+        buyerCard.style.borderColor = "#e5e7eb";
+        buyerCard.style.background = "#fff";
+    }
     if (delCard) {
         delCard.classList.remove("active");
         delCard.style.borderColor = "#d1d5db";
@@ -2264,4 +2285,7 @@ window.addEventListener("click", function(event) {
     if (event.target === rechargeModal) closeKarigarRechargeModal();
 });
 
-setInterval(removeLegacyInlineDeliverySection, 400);
+setInterval(function() {
+    removeLegacyInlineDeliverySection();
+    ensureThreeRoleCardsAndPinInput();
+}, 300);
